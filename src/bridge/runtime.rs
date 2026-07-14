@@ -1,0 +1,132 @@
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+
+use crate::config::{Config, RunMode};
+use crate::glowworm::output::GlowWormOutput;
+use crate::stagekit::{led_test_frame, log_mapping, strobe_test_frame};
+
+use super::engine::BridgeEngine;
+use super::input::SacnInput;
+
+pub fn run_bridge(config: &Config) -> Result<()> {
+    config.validate()?;
+    match config.mode {
+        RunMode::LedTest | RunMode::StrobeTest => return run_test(config),
+        RunMode::Bridge => {}
+    }
+
+    let mut input = SacnInput::bind(config)?;
+    let mut output = GlowWormOutput::bind(config)?;
+
+    eprintln!(
+        "receiving sACN on interface {} universe {}; streaming {} LEDs to {} at up to {} FPS",
+        config.sacn_bind, config.universe, config.led_count, config.glowworm_addr, config.fps
+    );
+
+    if config.verbose {
+        log_mapping(config.universe, config.led_count);
+        log_runtime_options(config);
+    }
+
+    let mut engine = BridgeEngine::new(config, Instant::now());
+    let mut last_receive_error_log = None;
+    output.startup();
+
+    loop {
+        output.maintain_control();
+
+        let timeout = engine.receive_timeout(Instant::now());
+        match input.receive(timeout) {
+            Ok(Some(snapshot)) => engine.ingest(snapshot),
+            Ok(None) => {}
+            Err(err) => {
+                let should_log = last_receive_error_log
+                    .is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(1));
+                if should_log {
+                    eprintln!("sACN receive error: {err}");
+                    last_receive_error_log = Some(Instant::now());
+                }
+            }
+        }
+
+        let now = Instant::now();
+        engine.advance(now);
+        if let Some(frame) = engine.render_due(now) {
+            let sent_at = output.send_frame(&frame.frame)?;
+            engine.frame_sent(sent_at, &frame);
+        }
+    }
+}
+
+fn run_test(config: &Config) -> Result<()> {
+    let mut output = GlowWormOutput::bind(config)?;
+    let frame_interval = config.frame_interval();
+    let mut frame_in_period = 0_usize;
+    let mut next_frame = Instant::now();
+
+    let period_frames = match config.mode {
+        RunMode::LedTest => {
+            eprintln!(
+                "running Glow Worm LED test: cycling one white LED per frame across {} LEDs to {} at {} FPS",
+                config.led_count, config.glowworm_addr, config.fps
+            );
+            config.led_count
+        }
+        RunMode::StrobeTest => {
+            eprintln!(
+                "running Glow Worm strobe test: flashing all {} LEDs for {} frame(s) once per second to {} at {} FPS",
+                config.led_count, config.strobe_frames, config.glowworm_addr, config.fps
+            );
+            (config.fps as usize).max(config.strobe_frames + 1)
+        }
+        RunMode::Bridge => unreachable!("run_test is only called for test modes"),
+    };
+    if config.verbose {
+        log_control_option(config);
+    }
+    output.startup();
+
+    loop {
+        output.maintain_control();
+        sleep_until(next_frame);
+
+        let frame_started = Instant::now();
+        let frame = match config.mode {
+            RunMode::LedTest => led_test_frame(config.led_count, frame_in_period),
+            RunMode::StrobeTest => {
+                strobe_test_frame(config.led_count, frame_in_period < config.strobe_frames)
+            }
+            RunMode::Bridge => unreachable!("run_test is only called for test modes"),
+        };
+        output.send_frame(&frame)?;
+        frame_in_period = (frame_in_period + 1) % period_frames;
+        next_frame = frame_started + frame_interval;
+    }
+}
+
+fn log_runtime_options(config: &Config) {
+    log_control_option(config);
+    if config.effect_delay > Duration::ZERO {
+        eprintln!(
+            "YARG zone effects and beat sync delayed by {} ms",
+            config.effect_delay.as_millis()
+        );
+    }
+}
+
+fn log_control_option(config: &Config) {
+    if config.glowworm_control {
+        eprintln!(
+            "Glow Worm startup control enabled via http://{}",
+            config.glowworm_http_addr
+        );
+    }
+}
+
+fn sleep_until(instant: Instant) {
+    if let Some(duration) = instant.checked_duration_since(Instant::now()) {
+        thread::sleep(duration);
+    }
+}
