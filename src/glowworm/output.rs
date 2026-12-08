@@ -15,6 +15,7 @@ pub struct GlowWormOutput {
     socket: UdpSocket,
     addr: SocketAddr,
     brightness: u8,
+    frame_num: u8,
     control: GlowWormControl,
 }
 
@@ -24,6 +25,7 @@ impl GlowWormOutput {
             socket: UdpSocket::bind(config.output_bind)?,
             addr: config.glowworm_addr,
             brightness: config.brightness,
+            frame_num: 0,
             control: GlowWormControl::new(config)?,
         })
     }
@@ -38,7 +40,14 @@ impl GlowWormOutput {
 
     pub fn send_frame(&mut self, frame: &Frame) -> io::Result<Instant> {
         self.control.prepare_for_frame();
-        send_glowworm_frame(&self.socket, self.addr, frame.as_slice(), self.brightness)?;
+        send_glowworm_frame(
+            &self.socket,
+            self.addr,
+            frame.as_slice(),
+            self.brightness,
+            self.frame_num,
+        )?;
+        self.frame_num = self.frame_num.wrapping_add(1);
 
         let sent_at = Instant::now();
         self.control.mark_stream_frame_sent(sent_at);

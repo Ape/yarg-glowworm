@@ -4,6 +4,8 @@ use std::time::Duration;
 use anyhow::{Result, ensure};
 use sacn::packet::{E131_MAX_MULTICAST_UNIVERSE, E131_MIN_MULTICAST_UNIVERSE};
 
+use crate::glowworm::GLOWWORM_MAX_LEDS;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
     pub glowworm_addr: SocketAddr,
@@ -34,6 +36,10 @@ pub enum RunMode {
 impl Config {
     pub fn validate(&self) -> Result<()> {
         ensure!(self.led_count > 0, "LED count must be greater than zero");
+        ensure!(
+            self.led_count <= GLOWWORM_MAX_LEDS,
+            "LED count must be at most {GLOWWORM_MAX_LEDS}"
+        );
         ensure!(self.fps > 0, "FPS must be greater than zero");
         ensure!(
             self.strobe_frames > 0,

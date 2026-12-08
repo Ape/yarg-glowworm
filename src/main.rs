@@ -6,7 +6,7 @@ use clap::{ArgAction, Parser, builder::RangedU64ValueParser, value_parser};
 use sacn::packet::{
     ACN_SDT_MULTICAST_PORT, E131_MAX_MULTICAST_UNIVERSE, E131_MIN_MULTICAST_UNIVERSE,
 };
-use yarg_glowworm::{Config, RunMode, run_bridge};
+use yarg_glowworm::{Config, GLOWWORM_MAX_LEDS, RunMode, run_bridge};
 
 const GLOWWORM_HTTP_PORT: u16 = 80;
 
@@ -39,7 +39,7 @@ struct Cli {
     #[arg(
         long = "leds",
         value_name = "COUNT",
-        value_parser = RangedU64ValueParser::<usize>::new().range(1_u64..),
+        value_parser = RangedU64ValueParser::<usize>::new().range(1_u64..=GLOWWORM_MAX_LEDS as u64),
         help = "Number of LEDs controlled by the firmware."
     )]
     led_count: usize,
