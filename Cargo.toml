@@ -1,6 +1,6 @@
 [package]
 name = "yarg-glowworm"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["Lauri Niskanen <ape@ape3000.com>"]
 description = "Bridge YARG DMX/sACN lighting data to Glow Worm Luciferin devices"
