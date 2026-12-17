@@ -102,7 +102,7 @@ impl LedRgb {
         Self(LinSrgb::new(r, g, b))
     }
 
-    pub const fn to_u24(self) -> u32 {
-        ((self.0.red as u32) << 16) | ((self.0.green as u32) << 8) | self.0.blue as u32
+    pub const fn to_bytes(self) -> [u8; 3] {
+        [self.0.red, self.0.green, self.0.blue]
     }
 }
