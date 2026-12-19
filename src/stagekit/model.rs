@@ -3,8 +3,6 @@ use std::ops::Range;
 
 use strum::{Display, FromRepr, IntoStaticStr};
 
-use crate::color::Rgb;
-
 pub const SEGMENT_COUNT: usize = 8;
 
 /// Raw RGBY channel values decoded from the YARG StageKit DMX mapping.
@@ -27,13 +25,12 @@ impl DmxRgby {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Zone {
     pub dimmer: u8,
     pub channels: DmxRgby,
     pub fog: u8,
     pub strobe: u8,
-    pub output: Rgb,
 }
 
 impl Zone {
@@ -69,7 +66,7 @@ impl Extras {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Snapshot {
     pub zones: [Zone; SEGMENT_COUNT],
     pub extras: Extras,

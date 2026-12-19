@@ -1,5 +1,4 @@
 use super::model::{DmxRgby, Extras, Snapshot, Zone};
-use super::render::render_rgb;
 
 const CHANNELS_PER_SEGMENT: usize = 8;
 
@@ -44,20 +43,17 @@ impl ExtraChannel {
 pub fn decode_snapshot(dmx: &[u8]) -> Snapshot {
     let zones = std::array::from_fn(|segment| {
         let channel = |channel: ZoneChannel| dmx_channel(dmx, channel.number(segment));
-        let dimmer = channel(ZoneChannel::Dimmer);
-        let channels = DmxRgby {
-            red: channel(ZoneChannel::Red),
-            green: channel(ZoneChannel::Green),
-            blue: channel(ZoneChannel::Blue),
-            yellow: channel(ZoneChannel::Yellow),
-        };
 
         Zone {
-            dimmer,
-            channels,
+            dimmer: channel(ZoneChannel::Dimmer),
+            channels: DmxRgby {
+                red: channel(ZoneChannel::Red),
+                green: channel(ZoneChannel::Green),
+                blue: channel(ZoneChannel::Blue),
+                yellow: channel(ZoneChannel::Yellow),
+            },
             fog: channel(ZoneChannel::Fog),
             strobe: channel(ZoneChannel::Strobe),
-            output: render_rgb(dimmer, channels),
         }
     });
     let channel = |channel: ExtraChannel| dmx_channel(dmx, channel.number());

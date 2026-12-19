@@ -1,11 +1,17 @@
 use crate::color::Rgb;
 use crate::frame::Frame;
 
-use super::model::{DmxRgby, LedLayout, Snapshot};
+use super::model::{DmxRgby, LedLayout, Snapshot, Zone};
+
+impl Zone {
+    pub fn color(self) -> Rgb {
+        render_rgb(self.dimmer, self.channels)
+    }
+}
 
 pub fn render_snapshot(snapshot: &Snapshot, layout: LedLayout) -> Frame {
     layout
-        .zone_pixels(&snapshot.zones, |zone| zone.output)
+        .zone_pixels(&snapshot.zones, |zone| zone.color())
         .collect()
 }
 

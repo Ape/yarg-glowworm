@@ -76,7 +76,7 @@ impl RainbowAnimator {
         let kick_progress = active_progress(self.kick_started_at, now, kick_duration);
 
         let target = layout
-            .zone_pixels(&snapshot.zones, |zone| zone.output.max_channel())
+            .zone_pixels(&snapshot.zones, |zone| zone.color().max_channel())
             .enumerate()
             .map(|(led, source_level)| {
                 let position = (led as f32 + 0.5) / layout.pixel_count().max(1) as f32;
