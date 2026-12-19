@@ -73,16 +73,10 @@ impl BridgeEngine {
     }
 
     pub fn receive_timeout(&self, now: Instant) -> Duration {
-        let send_pending = self.current_snapshot.as_ref().is_some_and(|snapshot| {
-            self.snapshot_changed || self.effects.frame_needed(snapshot, now)
-        });
-        let strobe_wakeup = self
-            .current_snapshot
-            .as_ref()
-            .and_then(|snapshot| self.effects.next_strobe_wakeup(snapshot, self.next_send));
+        let strobe_wakeup = self.effects.next_strobe_wakeup(self.next_send);
         let delay_wakeup = self.delayed_snapshots.front().map(|delayed| delayed.due_at);
         let target = [
-            send_pending.then_some(self.next_send),
+            self.frame_needed(now).then_some(self.next_send),
             strobe_wakeup,
             delay_wakeup,
         ]
@@ -100,8 +94,7 @@ impl BridgeEngine {
 
     pub fn render_due(&mut self, now: Instant) -> Option<RenderedFrame> {
         let snapshot = self.current_snapshot?;
-        let needed = self.snapshot_changed || self.effects.frame_needed(&snapshot, now);
-        if !needed || now < self.next_send {
+        if !self.frame_needed(now) || now < self.next_send {
             return None;
         }
 
@@ -114,14 +107,13 @@ impl BridgeEngine {
     }
 
     pub fn frame_sent(&mut self, sent_at: Instant, frame: &RenderedFrame) {
-        let snapshot = self
-            .current_snapshot
-            .as_ref()
-            .expect("a frame can only be rendered with a current snapshot");
-        self.effects
-            .frame_sent(snapshot, frame.strobe_flash, sent_at);
+        self.effects.frame_sent(frame.strobe_flash, sent_at);
         self.snapshot_changed = false;
         self.next_send = sent_at + self.frame_interval;
+    }
+
+    fn frame_needed(&self, now: Instant) -> bool {
+        self.snapshot_changed || self.effects.frame_needed(now)
     }
 
     fn activate(&mut self, snapshot: Snapshot, observed_at: Instant) {

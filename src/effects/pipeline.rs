@@ -63,15 +63,15 @@ impl EffectPipeline {
         );
     }
 
-    pub fn frame_needed(&self, snapshot: &Snapshot, now: Instant) -> bool {
-        self.strobe.frame_needed(snapshot, now)
+    pub fn frame_needed(&self, now: Instant) -> bool {
+        self.strobe.frame_needed(now)
             || self.compositor.frame_needed()
             || self.rotation.frame_needed()
             || self.base.frame_needed()
     }
 
-    pub fn next_strobe_wakeup(&self, snapshot: &Snapshot, next_send: Instant) -> Option<Instant> {
-        self.strobe.next_wakeup(snapshot, next_send)
+    pub fn next_strobe_wakeup(&self, next_send: Instant) -> Option<Instant> {
+        self.strobe.next_wakeup(next_send)
     }
 
     pub fn render(
@@ -82,7 +82,7 @@ impl EffectPipeline {
         now: Instant,
     ) -> RenderedFrame {
         // Select the base effect source.
-        let strobe_flash = self.strobe.should_flash_frame(snapshot, now);
+        let strobe_flash = self.strobe.should_flash_frame(now);
         let base = self.base.render(snapshot, layout, now);
 
         // Render the optional rotation layer and compose it with the base source.
@@ -111,8 +111,8 @@ impl EffectPipeline {
         }
     }
 
-    pub fn frame_sent(&mut self, snapshot: &Snapshot, strobe_flash: bool, sent_at: Instant) {
-        self.strobe.on_frame_sent(snapshot, strobe_flash, sent_at);
+    pub fn frame_sent(&mut self, strobe_flash: bool, sent_at: Instant) {
+        self.strobe.on_frame_sent(strobe_flash, sent_at);
         self.rotation.on_frame_sent(sent_at);
         self.compositor.on_frame_sent(sent_at);
     }

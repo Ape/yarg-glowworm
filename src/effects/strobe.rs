@@ -29,6 +29,7 @@ enum Burst {
 pub struct StrobeScheduler {
     flash_frames: usize,
     output_frame_interval: Duration,
+    mode: Option<StrobeMode>,
     burst: Burst,
     beatline_was_active: bool,
     beat: BeatTracker,
@@ -47,52 +48,50 @@ impl StrobeScheduler {
     }
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
-        let mode = snapshot.strongest_strobe_mode();
-        self.log_mode(mode);
+        self.mode = snapshot.strongest_strobe_mode();
+        self.log_mode();
 
-        if mode.is_none() {
+        if self.mode.is_none() {
             self.next_flash = None;
             self.burst = Burst::Idle;
         }
 
         let beatline_active = snapshot.extras.beatline_active();
         if beatline_active && !self.beatline_was_active {
-            self.observe_beat(now, mode);
+            self.observe_beat(now);
         }
         self.beatline_was_active = beatline_active;
 
-        if let (Some(mode), Some(beat_period), None) = (mode, self.beat.period(), self.next_flash) {
-            self.next_flash = Some(now + strobe_interval(beat_period, mode));
+        if self.next_flash.is_none() {
+            self.next_flash = self.flash_interval().map(|interval| now + interval);
         }
     }
 
-    pub fn frame_needed(&self, snapshot: &Snapshot, now: Instant) -> bool {
-        self.burst != Burst::Idle || self.flash_due(snapshot, now)
+    pub fn frame_needed(&self, now: Instant) -> bool {
+        self.burst != Burst::Idle || self.flash_due(now)
     }
 
-    pub fn next_wakeup(&self, snapshot: &Snapshot, next_send: Instant) -> Option<Instant> {
+    pub fn next_wakeup(&self, next_send: Instant) -> Option<Instant> {
         if self.burst != Burst::Idle {
             return Some(next_send);
         }
 
-        snapshot.strongest_strobe_mode()?;
         self.next_flash.map(|next_flash| next_flash.max(next_send))
     }
 
-    fn flash_due(&self, snapshot: &Snapshot, now: Instant) -> bool {
-        snapshot.strongest_strobe_mode().is_some()
-            && self.next_flash.is_some_and(|next_flash| now >= next_flash)
+    fn flash_due(&self, now: Instant) -> bool {
+        self.next_flash.is_some_and(|next_flash| now >= next_flash)
     }
 
-    pub fn should_flash_frame(&self, snapshot: &Snapshot, now: Instant) -> bool {
+    pub fn should_flash_frame(&self, now: Instant) -> bool {
         match self.burst {
-            Burst::Idle => self.flash_due(snapshot, now),
-            Burst::Flashing { sent, .. } => sent < self.flash_frames_for_snapshot(snapshot),
+            Burst::Idle => self.flash_due(now),
+            Burst::Flashing { sent, .. } => sent < self.burst_frames(),
             Burst::Restoring => false,
         }
     }
 
-    pub fn on_frame_sent(&mut self, snapshot: &Snapshot, flashed: bool, now: Instant) {
+    pub fn on_frame_sent(&mut self, flashed: bool, now: Instant) {
         if !flashed {
             self.burst = Burst::Idle;
             return;
@@ -100,38 +99,37 @@ impl StrobeScheduler {
 
         let (sent, remaining) = match self.burst {
             Burst::Flashing { sent, remaining } => (sent + 1, remaining - 1),
-            Burst::Idle | Burst::Restoring => (1, self.flash_frames_for_snapshot(snapshot) - 1),
+            Burst::Idle | Burst::Restoring => (1, self.burst_frames() - 1),
         };
 
         if remaining > 0 {
             self.burst = Burst::Flashing { sent, remaining };
         } else {
             self.burst = Burst::Restoring;
-            self.schedule_next_flash(snapshot, sent, now);
+            self.schedule_next_flash(sent, now);
         }
     }
 
-    fn observe_beat(&mut self, now: Instant, mode: Option<StrobeMode>) {
+    fn observe_beat(&mut self, now: Instant) {
         if let Some(beat_period) = self.beat.observe(now, None) {
-            self.log_bpm(beat_period, mode);
+            self.log_bpm(beat_period);
         }
 
-        if mode.is_some() {
+        if self.mode.is_some() {
             self.next_flash = Some(now);
         }
     }
 
-    fn schedule_next_flash(&mut self, snapshot: &Snapshot, flash_frames_sent: usize, now: Instant) {
-        let Some(mode) = snapshot.strongest_strobe_mode() else {
-            self.next_flash = None;
-            return;
-        };
-        let Some(beat_period) = self.beat.period() else {
+    fn flash_interval(&self) -> Option<Duration> {
+        Some(strobe_interval(self.beat.period()?, self.mode?))
+    }
+
+    fn schedule_next_flash(&mut self, flash_frames_sent: usize, now: Instant) {
+        let Some(interval) = self.flash_interval() else {
             self.next_flash = None;
             return;
         };
 
-        let interval = strobe_interval(beat_period, mode);
         let mut next_flash = self.next_flash.unwrap_or(now) + interval;
         let minimum_next_flash = self.minimum_next_flash_after_burst(flash_frames_sent, now);
 
@@ -142,19 +140,10 @@ impl StrobeScheduler {
         self.next_flash = Some(next_flash);
     }
 
-    fn flash_frames_for_snapshot(&self, snapshot: &Snapshot) -> usize {
-        let Some(mode) = snapshot.strongest_strobe_mode() else {
-            return 1;
-        };
-        let Some(beat_period) = self.beat.period() else {
-            return 1;
-        };
-
-        capped_strobe_flash_frames(
-            self.flash_frames,
-            self.output_frame_interval,
-            strobe_interval(beat_period, mode),
-        )
+    fn burst_frames(&self) -> usize {
+        self.flash_interval().map_or(1, |interval| {
+            capped_strobe_flash_frames(self.flash_frames, self.output_frame_interval, interval)
+        })
     }
 
     fn minimum_next_flash_after_burst(&self, flash_frames_sent: usize, now: Instant) -> Instant {
@@ -164,14 +153,14 @@ impl StrobeScheduler {
         now + duration_for_frames(self.output_frame_interval, blocked_frames)
     }
 
-    fn log_mode(&mut self, mode: Option<StrobeMode>) {
+    fn log_mode(&mut self) {
         if !log::log_enabled!(log::Level::Debug)
-            || self.last_logged_mode == LoggedStrobeMode::Value(mode)
+            || self.last_logged_mode == LoggedStrobeMode::Value(self.mode)
         {
             return;
         }
 
-        match mode {
+        match self.mode {
             Some(mode) => log::debug!(
                 "strobe sync: {} mode, flashing every {} note when BPM is locked",
                 mode,
@@ -180,10 +169,10 @@ impl StrobeScheduler {
             None => log::debug!("strobe sync: Off"),
         }
 
-        self.last_logged_mode = LoggedStrobeMode::Value(mode);
+        self.last_logged_mode = LoggedStrobeMode::Value(self.mode);
     }
 
-    fn log_bpm(&mut self, beat_period: Duration, mode: Option<StrobeMode>) {
+    fn log_bpm(&mut self, beat_period: Duration) {
         if !log::log_enabled!(log::Level::Debug) {
             return;
         }
@@ -193,7 +182,7 @@ impl StrobeScheduler {
             return;
         }
 
-        if let Some(mode) = mode {
+        if let Some(mode) = self.mode {
             log::debug!(
                 "beat sync: {bpm} BPM; {} strobe interval {:.1} ms ({})",
                 mode,
