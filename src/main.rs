@@ -75,11 +75,11 @@ struct Cli {
     #[arg(
         long,
         value_name = "COUNT",
-        default_value_t = 1_usize,
-        value_parser = RangedU64ValueParser::<usize>::new().range(1_u64..),
+        default_value_t = 1_u32,
+        value_parser = value_parser!(u32).range(1..),
         help = "Output frames per strobe flash."
     )]
-    strobe_frames: usize,
+    strobe_frames: u32,
 
     #[arg(
         long = "delay-ms",

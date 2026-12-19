@@ -14,7 +14,7 @@ pub struct Config {
     pub universe: u16,
     pub brightness: u8,
     pub fps: u32,
-    pub strobe_frames: usize,
+    pub strobe_frames: u32,
     pub effect_delay: Duration,
     pub sacn_bind: SocketAddr,
     pub output_bind: SocketAddr,

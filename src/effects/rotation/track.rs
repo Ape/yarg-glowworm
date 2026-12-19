@@ -164,8 +164,7 @@ impl RotationPhase {
                 anchor_phase,
             } => {
                 let elapsed = now.saturating_duration_since(anchor_at);
-                anchor_phase
-                    + direction.phase_step() * elapsed.as_secs_f64() / step_duration.as_secs_f64()
+                anchor_phase + direction.phase_step() * elapsed.div_duration_f64(step_duration)
             }
         }
     }
@@ -197,8 +196,8 @@ impl StepTransition {
         let progress = if self.duration.is_zero() {
             1.0
         } else {
-            now.saturating_duration_since(self.started_at).as_secs_f64()
-                / self.duration.as_secs_f64()
+            now.saturating_duration_since(self.started_at)
+                .div_duration_f64(self.duration)
         };
 
         self.from_phase + (target_phase - self.from_phase) * progress.clamp(0.0, 1.0)

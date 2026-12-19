@@ -38,16 +38,16 @@ impl SacnInput {
     }
 
     pub fn receive(&mut self, timeout: Duration) -> Result<Option<TimedSnapshot>> {
-        let frames = match self.receiver.recv(Some(timeout)) {
+        let frames = match self
+            .receiver
+            .recv(Some(timeout))
+            .map_err(anyhow::Error::from)
+        {
             Ok(frames) => frames,
-            Err(error) => {
-                let error = anyhow::Error::from(error);
-                if is_timeout_error(&error) {
-                    return Ok(None);
-                }
-                return Err(error);
-            }
+            Err(error) if is_timeout_error(&error) => return Ok(None),
+            Err(error) => return Err(error),
         };
+
         let received_at = frames
             .into_iter()
             .filter_map(|frame| self.update_dmx(frame))

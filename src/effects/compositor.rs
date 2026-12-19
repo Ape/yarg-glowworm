@@ -90,9 +90,7 @@ impl RotationHandoff {
 
         let emphasis = rotation_emphasis_curve(progress);
 
-        for (pixel, &from) in rotation.as_mut_slice().iter_mut().zip(pulse.as_slice()) {
-            *pixel = from.blend(*pixel, emphasis);
-        }
+        rotation.zip_apply(pulse, |rotation, pulse| pulse.blend(rotation, emphasis));
 
         rotation
     }

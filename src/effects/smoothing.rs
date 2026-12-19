@@ -3,19 +3,29 @@ use std::time::{Duration, Instant};
 use crate::color::Rgb;
 use crate::frame::Frame;
 
-#[derive(Default)]
+use super::animation::mix;
+
 pub struct OutputSmoother {
+    rise_time: Duration,
+    fall_time: Duration,
     rendered_at: Option<Instant>,
     output: Frame,
 }
 
 impl OutputSmoother {
+    pub fn new(rise_time: Duration, fall_time: Duration) -> Self {
+        Self {
+            rise_time,
+            fall_time,
+            rendered_at: None,
+            output: Frame::default(),
+        }
+    }
+
     pub fn render(
         &mut self,
-        target: Frame,
+        target: &Frame,
         now: Instant,
-        rise_time: Duration,
-        fall_time: Duration,
         initialize: impl FnOnce() -> Frame,
     ) -> Frame {
         if self.output.len() != target.len() {
@@ -26,17 +36,12 @@ impl OutputSmoother {
         let elapsed = self
             .rendered_at
             .map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
-        let rise_alpha = smoothing_alpha(elapsed, rise_time);
-        let fall_alpha = smoothing_alpha(elapsed, fall_time);
+        let rise_alpha = smoothing_alpha(elapsed, self.rise_time);
+        let fall_alpha = smoothing_alpha(elapsed, self.fall_time);
 
-        for (output, target) in self
-            .output
-            .as_mut_slice()
-            .iter_mut()
-            .zip(target.into_pixels())
-        {
-            *output = smooth_rgb(*output, target, rise_alpha, fall_alpha);
-        }
+        self.output.zip_apply(target, |previous, target| {
+            smooth_rgb(previous, target, rise_alpha, fall_alpha)
+        });
 
         self.rendered_at = Some(now);
         self.output.clone()
@@ -50,7 +55,7 @@ pub fn smooth_duration(previous: Duration, measured: Duration, measured_weight: 
 }
 
 fn smoothing_alpha(elapsed: Duration, time_constant: Duration) -> f32 {
-    1.0 - (-elapsed.as_secs_f32() / time_constant.as_secs_f32()).exp()
+    1.0 - (-elapsed.div_duration_f32(time_constant)).exp()
 }
 
 fn smooth_rgb(previous: Rgb, target: Rgb, rise_alpha: f32, fall_alpha: f32) -> Rgb {
@@ -66,5 +71,5 @@ fn smooth_channel(previous: f32, target: f32, rise_alpha: f32, fall_alpha: f32) 
         fall_alpha
     };
 
-    previous + (target - previous) * alpha
+    mix(previous, target, alpha)
 }

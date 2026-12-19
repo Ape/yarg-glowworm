@@ -84,10 +84,10 @@ impl Snapshot {
         self.zones.iter().all(|zone| zone.channels == channels)
     }
 
-    pub fn uniform_active_dimmer(&self) -> Option<u8> {
-        let dimmer = self.zones.first()?.dimmer;
+    pub fn has_uniform_active_dimmer(&self) -> bool {
+        let dimmer = self.zones[0].dimmer;
 
-        (dimmer != 0 && self.zones.iter().all(|zone| zone.dimmer == dimmer)).then_some(dimmer)
+        dimmer != 0 && self.zones.iter().all(|zone| zone.dimmer == dimmer)
     }
 }
 
@@ -103,6 +103,11 @@ impl LedLayout {
 
     pub const fn pixel_count(self) -> usize {
         self.pixel_count
+    }
+
+    /// Center of the LED as a fraction of the strip length.
+    pub fn led_position(self, led: usize) -> f32 {
+        (led as f32 + 0.5) / self.pixel_count as f32
     }
 
     pub fn zone_range(self, segment: usize) -> Range<usize> {
@@ -157,4 +162,19 @@ pub enum StrobeMode {
     Medium = 127,
     Fast = 191,
     Fastest = 255,
+}
+
+impl StrobeMode {
+    pub const fn subdivisions(self) -> u32 {
+        match self {
+            Self::Slow => 4,
+            Self::Medium => 6,
+            Self::Fast => 8,
+            Self::Fastest => 16,
+        }
+    }
+
+    pub fn note_name(self) -> String {
+        format!("{}th", self.subdivisions() * 4)
+    }
 }

@@ -22,12 +22,8 @@ impl Frame {
         &self.pixels
     }
 
-    pub fn as_mut_slice(&mut self) -> &mut [Rgb] {
-        &mut self.pixels
-    }
-
-    pub fn into_pixels(self) -> Vec<Rgb> {
-        self.pixels.into_vec()
+    pub fn map(self, operation: impl Fn(Rgb) -> Rgb) -> Self {
+        self.pixels.into_iter().map(operation).collect()
     }
 
     pub fn len(&self) -> usize {
@@ -39,6 +35,12 @@ impl Frame {
             .iter()
             .copied()
             .zip(other.pixels.iter().copied())
+    }
+
+    pub fn zip_apply(&mut self, other: &Self, operation: impl Fn(Rgb, Rgb) -> Rgb) {
+        for (pixel, &other) in self.pixels.iter_mut().zip(&other.pixels) {
+            *pixel = operation(*pixel, other);
+        }
     }
 
     pub fn fill(&mut self, range: Range<usize>, color: Rgb) {

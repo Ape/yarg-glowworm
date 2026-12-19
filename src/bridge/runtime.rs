@@ -86,7 +86,7 @@ fn run_test(config: &Config) -> Result<()> {
                 config.glowworm_addr,
                 config.fps
             );
-            (config.fps as usize).max(config.strobe_frames + 1)
+            config.fps.max(config.strobe_frames.saturating_add(1)) as usize
         }
         RunMode::Bridge => unreachable!("run_test is only called for test modes"),
     };
@@ -100,9 +100,10 @@ fn run_test(config: &Config) -> Result<()> {
         let frame_started = Instant::now();
         let frame = match config.mode {
             RunMode::LedTest => led_test_frame(config.led_count, frame_in_period),
-            RunMode::StrobeTest => {
-                strobe_test_frame(config.led_count, frame_in_period < config.strobe_frames)
-            }
+            RunMode::StrobeTest => strobe_test_frame(
+                config.led_count,
+                frame_in_period < config.strobe_frames as usize,
+            ),
             RunMode::Bridge => unreachable!("run_test is only called for test modes"),
         };
         output.send_frame(&frame)?;

@@ -6,7 +6,7 @@ use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
 
-use super::animation::{active_progress, smoothstep, smoothstep_between};
+use super::animation::{RisingEdge, active_progress, smoothstep, smoothstep_between};
 use super::beat::BeatObservation;
 use super::smoothing::OutputSmoother;
 
@@ -26,7 +26,7 @@ pub struct RainbowAnimator {
     motion_anchor_beats: f32,
     beat_started_at: Option<Instant>,
     beat_strength: f32,
-    kick_signal_was_active: bool,
+    kick_signal: RisingEdge,
     kick_started_at: Option<Instant>,
     smoother: OutputSmoother,
 }
@@ -39,9 +39,9 @@ impl RainbowAnimator {
             motion_anchor_beats: 0.0,
             beat_started_at: None,
             beat_strength: 0.0,
-            kick_signal_was_active: false,
+            kick_signal: RisingEdge::default(),
             kick_started_at: None,
-            smoother: OutputSmoother::default(),
+            smoother: OutputSmoother::new(OUTPUT_RISE_SMOOTHING, OUTPUT_FALL_SMOOTHING),
         }
     }
 
@@ -57,11 +57,9 @@ impl RainbowAnimator {
             };
         }
 
-        let kick_signal_active = is_kick_drum_signal(snapshot);
-        if kick_signal_active && !self.kick_signal_was_active {
+        if self.kick_signal.observe(is_kick_drum_signal(snapshot)) {
             self.kick_started_at = Some(now);
         }
-        self.kick_signal_was_active = kick_signal_active;
     }
 
     pub fn render_frame(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
@@ -79,7 +77,7 @@ impl RainbowAnimator {
             .zone_pixels(&snapshot.zones, |zone| zone.color().max_channel())
             .enumerate()
             .map(|(led, source_level)| {
-                let position = (led as f32 + 0.5) / layout.pixel_count().max(1) as f32;
+                let position = layout.led_position(led);
                 let spatial_hue = (rainbow_phase + position).rem_euclid(1.0);
 
                 let prism_band = (0..PRISM_BAND_COUNT)
@@ -89,7 +87,7 @@ impl RainbowAnimator {
                     })
                     .fold(0.0, f32::max);
 
-                let base_color = rainbow_rgb(spatial_hue, 1.0, 1.0);
+                let base_color = rainbow_rgb(spatial_hue);
                 let beat_brightness = beat_pulse * self.beat_strength;
 
                 let light_level =
@@ -105,13 +103,8 @@ impl RainbowAnimator {
             })
             .collect::<Frame>();
 
-        self.smoother.render(
-            target,
-            now,
-            OUTPUT_RISE_SMOOTHING,
-            OUTPUT_FALL_SMOOTHING,
-            || render_snapshot(snapshot, layout),
-        )
+        self.smoother
+            .render(&target, now, || render_snapshot(snapshot, layout))
     }
 
     fn set_beat_period(&mut self, beat_period: Duration, now: Instant) {
@@ -122,7 +115,7 @@ impl RainbowAnimator {
 
     fn motion_beats(&self, now: Instant) -> f32 {
         let elapsed = now.saturating_duration_since(self.motion_anchor_at);
-        self.motion_anchor_beats + elapsed.as_secs_f32() / self.beat_period.as_secs_f32()
+        self.motion_anchor_beats + elapsed.div_duration_f32(self.beat_period)
     }
 
     fn beat_pulse(&self, now: Instant) -> f32 {
@@ -154,12 +147,12 @@ fn is_rainbow_source(snapshot: &Snapshot) -> bool {
 }
 
 fn is_solid_green_section(snapshot: &Snapshot) -> bool {
-    snapshot.uniform_active_dimmer().is_some()
+    snapshot.has_uniform_active_dimmer()
         && snapshot.all_zones_have_channels(DmxRgby::new(0, u8::MAX, 0, 0))
 }
 
 fn is_kick_drum_signal(snapshot: &Snapshot) -> bool {
-    snapshot.uniform_active_dimmer().is_some()
+    snapshot.has_uniform_active_dimmer()
         && snapshot.all_zones_have_channels(DmxRgby::new(0, u8::MAX, u8::MAX, 0))
 }
 
@@ -181,8 +174,8 @@ fn apply_kick_bloom(color: Rgb, position: f32, progress: f32) -> Rgb {
     color.add_clamped(Rgb::WHITE * brightness)
 }
 
-fn rainbow_rgb(hue: f32, saturation: f32, value: f32) -> Rgb {
-    let hsv: Hsv = Hsv::new(hue.rem_euclid(1.0) * 360.0, saturation, value);
+fn rainbow_rgb(hue: f32) -> Rgb {
+    let hsv: Hsv = Hsv::new(hue * 360.0, 1.0, 1.0);
     let srgb: Srgb = FromColor::from_color(hsv);
 
     Rgb::from(srgb)

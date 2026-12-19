@@ -5,7 +5,7 @@ use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_rgb, render_snapshot};
 
-use super::animation::{active_progress, mix, smoothstep_between};
+use super::animation::{RisingEdge, active_progress, mix, smoothstep_between};
 use super::smoothing::OutputSmoother;
 
 const AMBIENT_CYCLE: Duration = Duration::from_secs(9);
@@ -28,7 +28,7 @@ const RECOVERY_START: f32 = 0.74;
 
 pub struct MagentaShockwaveAnimator {
     active_since: Instant,
-    impact_signal_was_active: bool,
+    impact_signal: RisingEdge,
     impact_started_at: Option<Instant>,
     smoother: OutputSmoother,
 }
@@ -37,26 +37,23 @@ impl MagentaShockwaveAnimator {
     pub fn new(now: Instant) -> Self {
         Self {
             active_since: now,
-            impact_signal_was_active: false,
+            impact_signal: RisingEdge::default(),
             impact_started_at: None,
-            smoother: OutputSmoother::default(),
+            smoother: OutputSmoother::new(OUTPUT_RISE_SMOOTHING, OUTPUT_FALL_SMOOTHING),
         }
     }
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
-        let impact_signal_active = is_impact_signal(snapshot);
-        if impact_signal_active && !self.impact_signal_was_active {
+        if self.impact_signal.observe(is_impact_signal(snapshot)) {
             self.impact_started_at = Some(now);
         }
-        self.impact_signal_was_active = impact_signal_active;
     }
 
     pub fn render_frame(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
-        let motion_phase = (now
+        let motion_phase = now
             .saturating_duration_since(self.active_since)
-            .as_secs_f32()
-            / AMBIENT_CYCLE.as_secs_f32())
-        .rem_euclid(1.0);
+            .div_duration_f32(AMBIENT_CYCLE)
+            .rem_euclid(1.0);
 
         let impact_progress = active_progress(self.impact_started_at, now, IMPACT_DURATION);
         let impact_signal_active = is_impact_signal(snapshot);
@@ -70,7 +67,7 @@ impl MagentaShockwaveAnimator {
             })
             .enumerate()
             .map(|(led, dimmer_level)| {
-                let position = (led as f32 + 0.5) / layout.pixel_count().max(1) as f32;
+                let position = layout.led_position(led);
                 let side_distance = position.min(1.0 - position);
                 let side_mask = 1.0 - smoothstep_between(SIDE_CORE, SIDE_EDGE, side_distance);
                 let ambient = ambient_shape(position, motion_phase);
@@ -107,13 +104,8 @@ impl MagentaShockwaveAnimator {
             })
             .collect::<Frame>();
 
-        self.smoother.render(
-            target,
-            now,
-            OUTPUT_RISE_SMOOTHING,
-            OUTPUT_FALL_SMOOTHING,
-            || render_snapshot(snapshot, layout),
-        )
+        self.smoother
+            .render(&target, now, || render_snapshot(snapshot, layout))
     }
 }
 

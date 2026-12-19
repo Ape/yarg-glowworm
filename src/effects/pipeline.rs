@@ -31,11 +31,7 @@ enum BaseEffect {
 }
 
 impl EffectPipeline {
-    pub fn new(
-        flash_frames: usize,
-        frame_interval: Duration,
-        use_rotation_lookahead: bool,
-    ) -> Self {
+    pub fn new(flash_frames: u32, frame_interval: Duration, use_rotation_lookahead: bool) -> Self {
         Self {
             beat: BeatTracker::default(),
             base: BaseEffect::Original,

@@ -4,7 +4,7 @@ use crate::stagekit::{Snapshot, StrobeMode};
 
 use super::beat::BeatObservation;
 
-const STROBE_DUTY_DENOMINATOR: usize = 4;
+const STROBE_DUTY_DENOMINATOR: u32 = 4;
 
 #[derive(Default, Eq, PartialEq)]
 enum LoggedStrobeMode {
@@ -18,7 +18,7 @@ enum Burst {
     #[default]
     Idle,
     Flashing {
-        sent: usize,
+        sent: u32,
     },
     /// The flash is over, but the frame that clears it has not been sent yet.
     Restoring,
@@ -26,7 +26,7 @@ enum Burst {
 
 #[derive(Default)]
 pub struct StrobeScheduler {
-    flash_frames: usize,
+    flash_frames: u32,
     output_frame_interval: Duration,
     mode: Option<StrobeMode>,
     burst: Burst,
@@ -37,9 +37,9 @@ pub struct StrobeScheduler {
 }
 
 impl StrobeScheduler {
-    pub fn new(flash_frames: usize, output_frame_interval: Duration) -> Self {
+    pub fn new(flash_frames: u32, output_frame_interval: Duration) -> Self {
         Self {
-            flash_frames: flash_frames.max(1),
+            flash_frames,
             output_frame_interval,
             ..Self::default()
         }
@@ -94,7 +94,7 @@ impl StrobeScheduler {
             Burst::Idle | Burst::Restoring => 0,
         };
 
-        let sent = previously_sent + usize::from(flashed);
+        let sent = previously_sent + u32::from(flashed);
 
         if flashed && sent < self.burst_frames() {
             self.burst = Burst::Flashing { sent };
@@ -126,7 +126,7 @@ impl StrobeScheduler {
         Some(strobe_interval(self.beat_period?, self.mode?))
     }
 
-    fn schedule_next_flash(&mut self, flash_frames_sent: usize, now: Instant) {
+    fn schedule_next_flash(&mut self, flash_frames_sent: u32, now: Instant) {
         let Some(interval) = self.flash_interval() else {
             self.next_flash = None;
             return;
@@ -135,24 +135,24 @@ impl StrobeScheduler {
         let mut next_flash = self.next_flash.unwrap_or(now) + interval;
         let minimum_next_flash = self.minimum_next_flash_after_burst(flash_frames_sent, now);
 
-        while next_flash <= now || next_flash < minimum_next_flash {
+        while next_flash < minimum_next_flash {
             next_flash += interval;
         }
 
         self.next_flash = Some(next_flash);
     }
 
-    fn burst_frames(&self) -> usize {
+    fn burst_frames(&self) -> u32 {
         self.flash_interval().map_or(1, |interval| {
             capped_strobe_flash_frames(self.flash_frames, self.output_frame_interval, interval)
         })
     }
 
-    fn minimum_next_flash_after_burst(&self, flash_frames_sent: usize, now: Instant) -> Instant {
+    fn minimum_next_flash_after_burst(&self, flash_frames_sent: u32, now: Instant) -> Instant {
         let blocked_frames = flash_frames_sent
-            .saturating_mul(STROBE_DUTY_DENOMINATOR.saturating_sub(1))
+            .saturating_mul(STROBE_DUTY_DENOMINATOR - 1)
             .saturating_add(1);
-        now + duration_for_frames(self.output_frame_interval, blocked_frames)
+        now + self.output_frame_interval.saturating_mul(blocked_frames)
     }
 
     fn log_mode(&mut self) {
@@ -166,7 +166,7 @@ impl StrobeScheduler {
             Some(mode) => log::debug!(
                 "strobe sync: {} mode, flashing every {} note when BPM is locked",
                 mode,
-                note_name(mode)
+                mode.note_name()
             ),
             None => log::debug!("strobe sync: Off"),
         }
@@ -189,7 +189,7 @@ impl StrobeScheduler {
                 "beat sync: {bpm} BPM; {} strobe interval {:.1} ms ({})",
                 mode,
                 strobe_interval(beat_period, mode).as_secs_f64() * 1_000.0,
-                note_name(mode)
+                mode.note_name()
             );
         } else {
             log::debug!("beat sync: {bpm} BPM");
@@ -200,46 +200,16 @@ impl StrobeScheduler {
 }
 
 fn strobe_interval(beat_period: Duration, mode: StrobeMode) -> Duration {
-    Duration::from_secs_f64(beat_period.as_secs_f64() / f64::from(subdivisions(mode)))
-}
-
-fn note_name(mode: StrobeMode) -> String {
-    format!("{}th", subdivisions(mode) * 4)
-}
-
-const fn subdivisions(mode: StrobeMode) -> u32 {
-    match mode {
-        StrobeMode::Slow => 4,
-        StrobeMode::Medium => 6,
-        StrobeMode::Fast => 8,
-        StrobeMode::Fastest => 16,
-    }
+    beat_period / mode.subdivisions()
 }
 
 fn capped_strobe_flash_frames(
-    requested_flash_frames: usize,
+    requested_flash_frames: u32,
     output_frame_interval: Duration,
     strobe_interval: Duration,
-) -> usize {
-    let requested_flash_frames = requested_flash_frames.max(1);
-    if output_frame_interval.is_zero() {
-        return requested_flash_frames;
-    }
+) -> u32 {
+    let max_frames_by_duty =
+        strobe_interval.div_duration_f64(output_frame_interval * STROBE_DUTY_DENOMINATOR) as u32;
 
-    let max_frames_by_duty = strobe_interval.as_nanos()
-        / (output_frame_interval.as_nanos() * STROBE_DUTY_DENOMINATOR as u128);
-    let max_frames_by_duty = usize::try_from(max_frames_by_duty)
-        .unwrap_or(usize::MAX)
-        .max(1);
-
-    requested_flash_frames.min(max_frames_by_duty)
-}
-
-fn duration_for_frames(frame_interval: Duration, frame_count: usize) -> Duration {
-    let nanos = frame_interval
-        .as_nanos()
-        .saturating_mul(frame_count as u128);
-    let nanos = u64::try_from(nanos).unwrap_or(u64::MAX);
-
-    Duration::from_nanos(nanos)
+    requested_flash_frames.min(max_frames_by_duty.max(1))
 }

@@ -1,6 +1,8 @@
 mod render;
 mod track;
 
+use std::iter;
+use std::ops::Add as _;
 use std::time::{Duration, Instant};
 
 use strum::Display;
@@ -28,25 +30,22 @@ enum YargColorChannel {
 impl YargColorChannel {
     const ALL: [Self; 4] = [Self::Red, Self::Green, Self::Blue, Self::Yellow];
 
-    const fn zone_value(self, zone: &Zone) -> u8 {
-        match self {
-            Self::Red => zone.channels.red,
-            Self::Green => zone.channels.green,
-            Self::Blue => zone.channels.blue,
-            Self::Yellow => zone.channels.yellow,
-        }
-    }
-
     fn contribution(self, zone: &Zone) -> Rgb {
-        let value = self.zone_value(zone);
-        let level = f32::from(value) * f32::from(zone.dimmer) / f32::from(u8::MAX).powi(2);
+        let DmxRgby {
+            red,
+            green,
+            blue,
+            yellow,
+        } = zone.channels;
 
-        match self {
-            Self::Red => Rgb::new(level, 0.0, 0.0),
-            Self::Green => Rgb::new(0.0, level, 0.0),
-            Self::Blue => Rgb::new(0.0, 0.0, level),
-            Self::Yellow => render_rgb(zone.dimmer, DmxRgby::new(0, 0, 0, value)),
-        }
+        let channels = match self {
+            Self::Red => DmxRgby::new(red, 0, 0, 0),
+            Self::Green => DmxRgby::new(0, green, 0, 0),
+            Self::Blue => DmxRgby::new(0, 0, blue, 0),
+            Self::Yellow => DmxRgby::new(0, 0, 0, yellow),
+        };
+
+        render_rgb(zone.dimmer, channels)
     }
 }
 
@@ -103,13 +102,11 @@ impl CircularChannelPattern {
     }
 
     fn is_rotationally_equivalent(self, other: Self) -> bool {
-        let mut rotated = self;
-
-        (0..SEGMENT_COUNT).any(|_| {
-            let equivalent = rotated == other;
-            rotated = rotated.rotated(Direction::Ascending);
-            equivalent
+        iter::successors(Some(self), |pattern| {
+            Some(pattern.rotated(Direction::Ascending))
         })
+        .take(SEGMENT_COUNT)
+        .any(|pattern| pattern == other)
     }
 }
 
@@ -232,16 +229,13 @@ impl CircularRotationAnimator {
                     .render_layer(layout.pixel_count(), now)
                     .unwrap_or_else(|| stagekit_channel_frame(snapshot, layout, track.channel()))
             })
-            .reduce(|sum, layer| sum.zip(&layer).map(|(sum, layer)| sum + layer).collect())?;
-
-        let frame = additive
-            .into_pixels()
-            .into_iter()
-            .map(tone_map_additive_rgb)
-            .collect();
+            .reduce(|mut sum, layer| {
+                sum.zip_apply(&layer, Rgb::add);
+                sum
+            })?;
 
         Some(RotationLayer {
-            frame,
+            frame: additive.map(tone_map_additive_rgb),
             smooth: uses_direct_smooth_rotation(snapshot),
             handoff,
         })

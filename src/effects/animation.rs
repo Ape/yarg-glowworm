@@ -1,12 +1,23 @@
+use std::mem;
 use std::time::{Duration, Instant};
+
+#[derive(Default)]
+pub struct RisingEdge(bool);
+
+impl RisingEdge {
+    pub const fn observe(&mut self, active: bool) -> bool {
+        !mem::replace(&mut self.0, active) && active
+    }
+}
 
 pub fn active_progress(
     started_at: Option<Instant>,
     now: Instant,
     duration: Duration,
 ) -> Option<f32> {
-    let progress =
-        now.saturating_duration_since(started_at?).as_secs_f32() / duration.as_secs_f32();
+    let progress = now
+        .saturating_duration_since(started_at?)
+        .div_duration_f32(duration);
 
     (progress < 1.0).then_some(progress)
 }

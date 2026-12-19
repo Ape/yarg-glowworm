@@ -27,9 +27,7 @@ pub fn circular_rotation_pattern_frame(
         }
 
         let layer = circular_rotation_light_frame(led_count, zone as f64 + phase, color);
-        for (rgb, layer_rgb) in frame.as_mut_slice().iter_mut().zip(layer.into_pixels()) {
-            *rgb = rgb.max(layer_rgb);
-        }
+        frame.zip_apply(&layer, Rgb::max);
     }
 
     frame
