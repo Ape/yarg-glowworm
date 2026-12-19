@@ -9,13 +9,9 @@ pub fn stagekit_channel_frame(
     layout: LedLayout,
     channel: YargColorChannel,
 ) -> Frame {
-    let mut frame = Frame::black(layout.pixel_count());
-
-    for (segment, zone) in snapshot.zones.iter().enumerate() {
-        frame.fill(layout.zone_range(segment), channel.contribution(zone));
-    }
-
-    frame
+    layout
+        .zone_pixels(&snapshot.zones, |zone| channel.contribution(zone))
+        .collect()
 }
 
 pub fn circular_rotation_pattern_frame(
@@ -61,7 +57,7 @@ fn circular_rotation_light_frame(led_count: usize, phase: f64, color: Rgb) -> Fr
                 normalized_end,
             );
 
-            color.scale(coverage.clamp(0.0, 1.0) as f32)
+            color * coverage.clamp(0.0, 1.0) as f32
         })
         .collect()
 }

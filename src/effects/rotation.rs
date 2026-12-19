@@ -45,15 +45,7 @@ impl YargColorChannel {
             Self::Red => Rgb::new(level, 0.0, 0.0),
             Self::Green => Rgb::new(0.0, level, 0.0),
             Self::Blue => Rgb::new(0.0, 0.0, level),
-            Self::Yellow => render_rgb(
-                zone.dimmer,
-                DmxRgby {
-                    red: 0,
-                    green: 0,
-                    blue: 0,
-                    yellow: value,
-                },
-            ),
+            Self::Yellow => render_rgb(zone.dimmer, DmxRgby::new(0, 0, 0, value)),
         }
     }
 }
@@ -198,22 +190,23 @@ impl CircularRotationAnimator {
             return None;
         }
 
-        let mut additive = vec![[0.0; 3]; layout.pixel_count()];
+        let additive = self
+            .tracks
+            .iter()
+            .map(|track| {
+                track
+                    .render_layer(layout.pixel_count(), now)
+                    .unwrap_or_else(|| stagekit_channel_frame(snapshot, layout, track.channel()))
+            })
+            .reduce(|sum, layer| sum.zip(&layer).map(|(sum, layer)| sum + layer).collect())?;
 
-        for track in &self.tracks {
-            let layer = track
-                .render_layer(layout.pixel_count(), now)
-                .unwrap_or_else(|| stagekit_channel_frame(snapshot, layout, track.channel()));
-
-            for (additive, layer_rgb) in additive.iter_mut().zip(layer.into_pixels()) {
-                let [red, green, blue] = layer_rgb.into_array();
-                additive[0] += red;
-                additive[1] += green;
-                additive[2] += blue;
-            }
-        }
-
-        Some(additive.into_iter().map(tone_map_additive_rgb).collect())
+        Some(
+            additive
+                .into_pixels()
+                .into_iter()
+                .map(tone_map_additive_rgb)
+                .collect(),
+        )
     }
 
     pub fn on_frame_sent(&mut self, now: Instant) {

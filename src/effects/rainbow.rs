@@ -4,9 +4,9 @@ use palette::{FromColor, Hsv, Srgb};
 
 use crate::color::Rgb;
 use crate::frame::Frame;
-use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot};
+use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
 
-use super::animation::{active_progress, smoothstep};
+use super::animation::{active_progress, smoothstep, smoothstep_between};
 use super::beat::BeatTracker;
 use super::smoothing::OutputSmoother;
 
@@ -31,7 +31,6 @@ pub struct RainbowAnimator {
     beat_strength: f32,
     kick_signal_was_active: bool,
     kick_started_at: Option<Instant>,
-    kick_count: u64,
     smoother: OutputSmoother,
 }
 
@@ -66,7 +65,6 @@ impl RainbowAnimator {
         let kick_signal_active = is_kick_drum_signal(snapshot);
         if kick_signal_active && !self.kick_signal_was_active {
             self.kick_started_at = Some(now);
-            self.kick_count = self.kick_count.saturating_add(1);
         }
         self.kick_signal_was_active = kick_signal_active;
     }
@@ -95,15 +93,9 @@ impl RainbowAnimator {
             .mul_f32(0.65)
             .clamp(MIN_KICK_IMPACT_DURATION, MAX_KICK_IMPACT_DURATION);
         let kick_progress = active_progress(self.kick_started_at, now, kick_duration);
-        let mut source_levels = vec![0.0; layout.pixel_count()];
 
-        for (segment, zone) in snapshot.zones.iter().enumerate() {
-            let level = zone.output.max_channel();
-            source_levels[layout.zone_range(segment)].fill(level);
-        }
-
-        let target = source_levels
-            .into_iter()
+        let target = layout
+            .zone_pixels(&snapshot.zones, |zone| zone.output.max_channel())
             .enumerate()
             .map(|(led, source_level)| {
                 let position = (led as f32 + 0.5) / layout.pixel_count().max(1) as f32;
@@ -118,17 +110,17 @@ impl RainbowAnimator {
 
                 let base_color = rainbow_rgb(spatial_hue, 1.0, 1.0);
                 let beat_brightness = beat_pulse * self.beat_strength;
+
                 let light_level =
                     0.06 + prism_band * 0.52 + beat_brightness * (0.06 + prism_band * 0.32);
-                let mut color = base_color.scale(light_level);
+
+                let mut color = base_color * light_level;
 
                 if let Some(progress) = kick_progress {
                     color = apply_kick_bloom(color, position, progress);
                 }
 
-                color
-                    .scale(source_level)
-                    .compensate_for_led_output(OUTPUT_LINEARIZATION_COMPENSATION)
+                (color * source_level).compensate_for_led_output(OUTPUT_LINEARIZATION_COMPENSATION)
             })
             .collect::<Frame>();
 
@@ -137,11 +129,7 @@ impl RainbowAnimator {
             now,
             OUTPUT_RISE_SMOOTHING,
             OUTPUT_FALL_SMOOTHING,
-            |previous| {
-                for (segment, zone) in snapshot.zones.iter().enumerate() {
-                    previous.fill(layout.zone_range(segment), zone.output);
-                }
-            },
+            || render_snapshot(snapshot, layout),
         ))
     }
 
@@ -170,12 +158,10 @@ impl RainbowAnimator {
             return 0.0;
         };
 
-        if progress < 0.16 {
-            smoothstep(progress / 0.16)
-        } else if progress < 0.32 {
-            1.0
+        if progress < 0.32 {
+            smoothstep_between(0.0, 0.16, progress)
         } else {
-            1.0 - smoothstep((progress - 0.32) / 0.68)
+            1.0 - smoothstep_between(0.32, 1.0, progress)
         }
     }
 }
@@ -202,16 +188,7 @@ fn is_kick_drum_signal(snapshot: &Snapshot) -> bool {
 }
 
 fn soft_falloff(distance: f32, inner_radius: f32, outer_radius: f32) -> f32 {
-    if distance <= inner_radius {
-        return 1.0;
-    }
-    if distance >= outer_radius {
-        return 0.0;
-    }
-
-    let progress = (distance - inner_radius) / (outer_radius - inner_radius);
-    let smooth = progress * progress * (3.0 - 2.0 * progress);
-    1.0 - smooth
+    1.0 - smoothstep_between(inner_radius, outer_radius, distance)
 }
 
 fn signed_circular_offset(position: f32, center: f32) -> f32 {
@@ -225,7 +202,7 @@ fn apply_kick_bloom(color: Rgb, position: f32, progress: f32) -> Rgb {
     let core = soft_falloff(distance, 0.0, 0.055);
     let brightness = fade * (glow * 0.55 + core * 0.75);
 
-    color.add_clamped(Rgb::WHITE.scale(brightness))
+    color.add_clamped(Rgb::WHITE * brightness)
 }
 
 fn rainbow_rgb(hue: f32, saturation: f32, value: f32) -> Rgb {

@@ -34,6 +34,13 @@ impl Frame {
         self.pixels.len()
     }
 
+    pub fn zip(&self, other: &Self) -> impl Iterator<Item = (Rgb, Rgb)> {
+        self.pixels
+            .iter()
+            .copied()
+            .zip(other.pixels.iter().copied())
+    }
+
     pub fn fill(&mut self, range: Range<usize>, color: Rgb) {
         self.pixels[range].fill(color);
     }

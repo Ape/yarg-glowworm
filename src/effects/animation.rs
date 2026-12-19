@@ -18,3 +18,7 @@ pub fn mix(from: f32, to: f32, progress: f32) -> f32 {
 pub fn smoothstep(value: f32) -> f32 {
     value * value * (3.0 - 2.0 * value)
 }
+
+pub fn smoothstep_between(start: f32, end: f32, value: f32) -> f32 {
+    smoothstep(((value - start) / (end - start)).clamp(0.0, 1.0))
+}

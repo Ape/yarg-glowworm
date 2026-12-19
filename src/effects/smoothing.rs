@@ -16,11 +16,10 @@ impl OutputSmoother {
         now: Instant,
         rise_time: Duration,
         fall_time: Duration,
-        initialize: impl FnOnce(&mut Frame),
+        initialize: impl FnOnce() -> Frame,
     ) -> Frame {
         if self.output.len() != target.len() {
-            self.output = Frame::black(target.len());
-            initialize(&mut self.output);
+            self.output = initialize();
             self.rendered_at = Some(now);
         }
 

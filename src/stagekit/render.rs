@@ -9,13 +9,9 @@ pub fn dmx_to_leds(dmx: &[u8], led_count: usize) -> Vec<Rgb> {
 }
 
 pub fn render_snapshot(snapshot: &Snapshot, layout: LedLayout) -> Frame {
-    let mut frame = Frame::black(layout.pixel_count());
-
-    for (segment, zone) in snapshot.zones.iter().enumerate() {
-        frame.fill(layout.zone_range(segment), zone.output);
-    }
-
-    frame
+    layout
+        .zone_pixels(&snapshot.zones, |zone| zone.output)
+        .collect()
 }
 
 pub fn apply_strobe(snapshot: &Snapshot, layout: LedLayout, frame: &mut Frame) {
@@ -38,19 +34,19 @@ pub fn strobe_test_frame(led_count: usize, flash: bool) -> Frame {
 
 pub fn render_rgb(dimmer: u8, channels: DmxRgby) -> Rgb {
     let max = f32::from(u8::MAX);
-    let additive = [
+    let additive = Rgb::new(
         (f32::from(channels.red) + f32::from(channels.yellow)) / max,
         (f32::from(channels.green) + f32::from(channels.yellow) * 4.0 / 5.0) / max,
         f32::from(channels.blue) / max,
-    ];
+    );
 
-    tone_map_additive_rgb(additive).scale(f32::from(dimmer) / max)
+    tone_map_additive_rgb(additive) * (f32::from(dimmer) / max)
 }
 
-pub fn tone_map_additive_rgb(additive: [f32; 3]) -> Rgb {
-    let peak = additive[0].max(additive[1]).max(additive[2]);
+pub fn tone_map_additive_rgb(additive: Rgb) -> Rgb {
+    let peak = additive.max_channel();
 
-    Rgb::from_array(additive).map(|channel| tone_map_additive(channel, peak))
+    additive.map(|channel| tone_map_additive(channel, peak))
 }
 
 fn tone_map_additive(value: f32, peak: f32) -> f32 {

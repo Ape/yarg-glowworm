@@ -1,3 +1,5 @@
+use std::ops::{Add, Mul};
+
 use palette::{LinSrgb, Mix, Srgb};
 
 /// Floating-point, sRGB-encoded color used by rendering and effects.
@@ -14,10 +16,6 @@ impl Rgb {
 
     pub const fn new(r: f32, g: f32, b: f32) -> Self {
         Self(Srgb::new(r, g, b))
-    }
-
-    pub const fn from_array([r, g, b]: [f32; 3]) -> Self {
-        Self::new(r, g, b)
     }
 
     pub fn from_u8(r: u8, g: u8, b: u8) -> Self {
@@ -52,10 +50,6 @@ impl Rgb {
         )
     }
 
-    pub fn scale(self, scale: f32) -> Self {
-        self.map(|channel| channel * scale)
-    }
-
     pub fn blend(self, target: Self, progress: f32) -> Self {
         Self(Mix::mix(self.0, target.0, progress))
     }
@@ -83,6 +77,22 @@ impl Rgb {
         let linear: LinSrgb<f32> = encoded.into_linear();
 
         LedRgb(linear.into_format())
+    }
+}
+
+impl Add for Rgb {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl Mul<f32> for Rgb {
+    type Output = Self;
+
+    fn mul(self, scale: f32) -> Self {
+        Self(self.0 * scale)
     }
 }
 

@@ -2,8 +2,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use crate::config::Config;
-use crate::effects::EffectPipeline;
-use crate::frame::Frame;
+use crate::effects::{EffectPipeline, RenderedFrame};
 use crate::stagekit::{LedLayout, Snapshot, log_snapshot};
 
 use super::input::TimedSnapshot;
@@ -23,12 +22,6 @@ pub struct BridgeEngine {
     effects: EffectPipeline,
     snapshot_changed: bool,
     next_send: Instant,
-}
-
-#[derive(Debug)]
-pub struct EngineFrame {
-    pub frame: Frame,
-    strobe_flash: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -73,15 +66,10 @@ impl BridgeEngine {
     }
 
     pub fn advance(&mut self, now: Instant) {
-        while self
+        while let Some(delayed) = self
             .delayed_snapshots
-            .front()
-            .is_some_and(|delayed| delayed.due_at <= now)
+            .pop_front_if(|delayed| delayed.due_at <= now)
         {
-            let delayed = self
-                .delayed_snapshots
-                .pop_front()
-                .expect("front checked before pop");
             self.activate(delayed.snapshot, delayed.due_at);
         }
     }
@@ -113,7 +101,7 @@ impl BridgeEngine {
             .clamp(MIN_RECV_TIMEOUT, MAX_RECV_TIMEOUT)
     }
 
-    pub fn render_due(&mut self, now: Instant) -> Option<EngineFrame> {
+    pub fn render_due(&mut self, now: Instant) -> Option<RenderedFrame> {
         let snapshot = self.current_snapshot?;
         let needed = self.snapshot_changed || self.effects.frame_needed(&snapshot, now);
         if !needed || now < self.next_send {
@@ -125,17 +113,13 @@ impl BridgeEngine {
             self.last_logged_snapshot = Some(snapshot);
         }
 
-        let frame = self
-            .effects
-            .render(&snapshot, self.layout, self.snapshot_changed, now);
-
-        Some(EngineFrame {
-            frame: frame.frame,
-            strobe_flash: frame.strobe_flash,
-        })
+        Some(
+            self.effects
+                .render(&snapshot, self.layout, self.snapshot_changed, now),
+        )
     }
 
-    pub fn frame_sent(&mut self, sent_at: Instant, frame: &EngineFrame) {
+    pub fn frame_sent(&mut self, sent_at: Instant, frame: &RenderedFrame) {
         let snapshot = self
             .current_snapshot
             .as_ref()

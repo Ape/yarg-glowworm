@@ -86,13 +86,12 @@ impl FadeTransition {
         }
 
         let fade_scale = fade_out_scale(self.step);
+
         self.previous
-            .as_slice()
-            .iter()
-            .zip(self.target.as_slice())
-            .map(|(&previous, &target)| {
+            .zip(&self.target)
+            .map(|(previous, target)| {
                 if previous.is_on() && !target.is_on() {
-                    previous.scale(fade_scale)
+                    previous * fade_scale
                 } else {
                     target
                 }
@@ -134,10 +133,8 @@ impl RotationHandoffAnimator {
         let progress = rotation_emphasis_curve(linear_progress);
 
         pulse
-            .as_slice()
-            .iter()
-            .zip(rotation.as_slice())
-            .map(|(&pulse, &rotation)| pulse.blend(rotation, progress))
+            .zip(rotation)
+            .map(|(pulse, rotation)| pulse.blend(rotation, progress))
             .collect()
     }
 
@@ -165,10 +162,8 @@ fn rotation_emphasis_curve(value: f32) -> f32 {
 fn has_fade_out(previous: &Frame, target: &Frame) -> bool {
     previous.len() == target.len()
         && previous
-            .as_slice()
-            .iter()
-            .zip(target.as_slice())
-            .any(|(&previous, &target)| previous.is_on() && !target.is_on())
+            .zip(target)
+            .any(|(previous, target)| previous.is_on() && !target.is_on())
 }
 
 fn fade_out_scale(step: usize) -> f32 {

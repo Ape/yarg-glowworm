@@ -1,3 +1,6 @@
+use std::iter;
+use std::ops::Range;
+
 use strum::{Display, FromRepr, IntoStaticStr};
 
 use crate::color::Rgb;
@@ -109,8 +112,18 @@ impl LedLayout {
         self.pixel_count
     }
 
-    pub fn zone_range(self, segment: usize) -> std::ops::Range<usize> {
+    pub fn zone_range(self, segment: usize) -> Range<usize> {
         segment * self.pixel_count / SEGMENT_COUNT..(segment + 1) * self.pixel_count / SEGMENT_COUNT
+    }
+
+    pub fn zone_pixels<T: Clone>(
+        self,
+        zones: &[Zone; SEGMENT_COUNT],
+        value: impl Fn(&Zone) -> T,
+    ) -> impl Iterator<Item = T> {
+        zones.iter().enumerate().flat_map(move |(segment, zone)| {
+            iter::repeat_n(value(zone), self.zone_range(segment).len())
+        })
     }
 }
 
