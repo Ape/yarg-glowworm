@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use strum::{Display, EnumDiscriminants};
+
 use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{LedLayout, Snapshot, render_snapshot};
@@ -27,6 +29,8 @@ pub struct RenderedFrame {
     pub strobe_flash: bool,
 }
 
+#[derive(EnumDiscriminants)]
+#[strum_discriminants(name(EffectKind), derive(Display), strum(serialize_all = "title_case"))]
 enum BaseEffect {
     Original,
     Rainbow(RainbowAnimator),
@@ -124,31 +128,35 @@ impl EffectPipeline {
     }
 }
 
-impl BaseEffect {
-    fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, at: Instant) {
+impl EffectKind {
+    fn for_snapshot(snapshot: &Snapshot) -> Self {
         if uses_rainbow(snapshot) {
-            if !matches!(self, Self::Rainbow(_)) {
-                log::debug!(
-                    "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
-                );
-                *self = Self::Rainbow(RainbowAnimator::new(beat.period, at));
-            }
+            Self::Rainbow
         } else if uses_magenta_shockwave(snapshot) {
-            if !matches!(self, Self::MagentaShockwave(_)) {
-                log::debug!(
-                    "magenta shockwave: replacing the Default magenta/amber fill with subtle ribbons and paired side-impact waves"
-                );
-                *self = Self::MagentaShockwave(MagentaShockwaveAnimator::new(at));
-            }
+            Self::MagentaShockwave
         } else {
-            match self {
-                Self::Original => {}
-                Self::Rainbow(_) => log::debug!("rainbow: returning to YARG zone colors"),
-                Self::MagentaShockwave(_) => {
-                    log::debug!("magenta shockwave: returning to YARG zone colors");
-                }
+            Self::Original
+        }
+    }
+}
+
+impl BaseEffect {
+    fn new(kind: EffectKind, beat: BeatObservation, at: Instant) -> Self {
+        match kind {
+            EffectKind::Original => Self::Original,
+            EffectKind::Rainbow => Self::Rainbow(RainbowAnimator::new(beat.period, at)),
+            EffectKind::MagentaShockwave => {
+                Self::MagentaShockwave(MagentaShockwaveAnimator::new(at))
             }
-            *self = Self::Original;
+        }
+    }
+
+    fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, at: Instant) {
+        let kind = EffectKind::for_snapshot(snapshot);
+
+        if kind != EffectKind::from(&*self) {
+            log::debug!("base effect: {kind}");
+            *self = Self::new(kind, beat, at);
         }
 
         match self {
