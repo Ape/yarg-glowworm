@@ -188,21 +188,16 @@ impl CircularRotationAnimator {
                 && let Some(step_duration) = track.step_duration()
             {
                 let duration = step_duration.saturating_mul(ROTATION_HANDOFF_STEPS);
-                self.pending_handoff_duration = Some(
-                    self.pending_handoff_duration
-                        .map_or(duration, |pending| pending.max(duration)),
-                );
+                self.pending_handoff_duration = self.pending_handoff_duration.max(Some(duration));
             }
         }
 
-        if let Some(step_duration) = self
+        self.last_reliable_step_duration = self
             .tracks
             .iter()
             .filter_map(CircularRotationTrack::reliable_step_duration)
             .max()
-        {
-            self.last_reliable_step_duration = Some(step_duration);
-        }
+            .or(self.last_reliable_step_duration);
     }
 
     fn is_active(&self) -> bool {

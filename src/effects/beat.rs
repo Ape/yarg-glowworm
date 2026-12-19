@@ -21,22 +21,18 @@ impl BeatTracker {
     ///
     /// `initial_period` seeds smoothing until the tracker has its first measured period.
     pub fn observe(&mut self, now: Instant, initial_period: Option<Duration>) -> Option<Duration> {
-        let updated_period = self.last_beat.and_then(|last_beat| {
-            let measured = now.saturating_duration_since(last_beat);
-            (MIN_BEAT_PERIOD..=MAX_BEAT_PERIOD)
-                .contains(&measured)
-                .then(|| {
-                    self.period.or(initial_period).map_or(measured, |previous| {
-                        smooth_duration(previous, measured, MEASURED_PERIOD_WEIGHT)
-                    })
-                })
+        let last_beat = self.last_beat.replace(now)?;
+        let measured = now.saturating_duration_since(last_beat);
+
+        if !(MIN_BEAT_PERIOD..=MAX_BEAT_PERIOD).contains(&measured) {
+            return None;
+        }
+
+        let period = self.period.or(initial_period).map_or(measured, |previous| {
+            smooth_duration(previous, measured, MEASURED_PERIOD_WEIGHT)
         });
 
-        if let Some(period) = updated_period {
-            self.period = Some(period);
-        }
-        self.last_beat = Some(now);
-
-        updated_period
+        self.period = Some(period);
+        Some(period)
     }
 }

@@ -180,9 +180,7 @@ fn main() -> Result<()> {
         .format_target(false)
         .init();
 
-    let config = cli.into_config();
-
-    run_bridge(&config)
+    run_bridge(&cli.into_config())
 }
 
 fn parse_socket_addr<const DEFAULT_PORT: u16>(value: &str) -> Result<SocketAddr> {

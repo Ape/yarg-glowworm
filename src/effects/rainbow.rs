@@ -81,13 +81,13 @@ impl RainbowAnimator {
             .map(|(led, source_level)| {
                 let position = (led as f32 + 0.5) / layout.pixel_count().max(1) as f32;
                 let spatial_hue = (rainbow_phase + position).rem_euclid(1.0);
-                let mut prism_band: f32 = 0.0;
-                for index in 0..PRISM_BAND_COUNT {
-                    let offset = index as f32 / PRISM_BAND_COUNT as f32;
-                    let center = (orbit_phase + offset).rem_euclid(1.0);
-                    let distance = signed_circular_offset(position, center).abs();
-                    prism_band = prism_band.max(soft_falloff(distance, 0.025, 0.13));
-                }
+
+                let prism_band = (0..PRISM_BAND_COUNT)
+                    .map(|index| {
+                        let center = orbit_phase + index as f32 / PRISM_BAND_COUNT as f32;
+                        soft_falloff(circular_distance(position, center), 0.025, 0.13)
+                    })
+                    .fold(0.0, f32::max);
 
                 let base_color = rainbow_rgb(spatial_hue, 1.0, 1.0);
                 let beat_brightness = beat_pulse * self.beat_strength;
@@ -168,8 +168,8 @@ fn soft_falloff(distance: f32, inner_radius: f32, outer_radius: f32) -> f32 {
     1.0 - smoothstep_between(inner_radius, outer_radius, distance)
 }
 
-fn signed_circular_offset(position: f32, center: f32) -> f32 {
-    (position - center + 0.5).rem_euclid(1.0) - 0.5
+fn circular_distance(position: f32, center: f32) -> f32 {
+    ((position - center + 0.5).rem_euclid(1.0) - 0.5).abs()
 }
 
 fn apply_kick_bloom(color: Rgb, position: f32, progress: f32) -> Rgb {

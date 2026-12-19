@@ -43,7 +43,7 @@ impl BridgeEngine {
             effects: EffectPipeline::new(
                 config.strobe_frames,
                 frame_interval,
-                config.effect_delay > Duration::ZERO,
+                !config.effect_delay.is_zero(),
             ),
             snapshot_changed: false,
             next_send: now,
@@ -51,7 +51,7 @@ impl BridgeEngine {
     }
 
     pub fn ingest(&mut self, timed: TimedSnapshot) {
-        if self.effect_delay == Duration::ZERO {
+        if self.effect_delay.is_zero() {
             self.activate(timed.snapshot, timed.received_at);
         } else {
             self.effects
@@ -94,8 +94,7 @@ impl BridgeEngine {
         };
 
         target
-            .checked_duration_since(now)
-            .unwrap_or(MIN_RECV_TIMEOUT)
+            .saturating_duration_since(now)
             .clamp(MIN_RECV_TIMEOUT, MAX_RECV_TIMEOUT)
     }
 

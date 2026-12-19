@@ -113,7 +113,7 @@ fn run_test(config: &Config) -> Result<()> {
 
 fn log_runtime_options(config: &Config) {
     log_control_option(config);
-    if config.effect_delay > Duration::ZERO {
+    if !config.effect_delay.is_zero() {
         log::debug!(
             "YARG zone effects and beat sync delayed by {} ms",
             config.effect_delay.as_millis()
