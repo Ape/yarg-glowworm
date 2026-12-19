@@ -1,7 +1,11 @@
+use strum::{Display, EnumIter};
+
 use super::model::{DmxRgby, Extras, Snapshot, Zone};
 
 const CHANNELS_PER_SEGMENT: usize = 8;
 
+#[derive(Clone, Copy, Display, EnumIter)]
+#[strum(serialize_all = "snake_case")]
 #[repr(usize)]
 pub enum ZoneChannel {
     Dimmer = 0,
@@ -17,6 +21,8 @@ impl ZoneChannel {
     }
 }
 
+#[derive(Clone, Copy, Display, EnumIter)]
+#[strum(serialize_all = "snake_case")]
 #[repr(usize)]
 pub enum ExtraChannel {
     Fog = 6,

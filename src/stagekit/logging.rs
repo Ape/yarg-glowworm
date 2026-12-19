@@ -1,4 +1,4 @@
-use strum::{FromRepr, IntoStaticStr};
+use strum::{FromRepr, IntoEnumIterator as _, IntoStaticStr};
 
 use super::decode::{ExtraChannel, ZoneChannel};
 use super::model::{Beatline, Cue, Extras, SEGMENT_COUNT, Snapshot, StrobeMode, Zone};
@@ -7,31 +7,20 @@ pub fn log_mapping(universe: u16, led_count: usize) {
     log::debug!("mapping: universe {universe}, {SEGMENT_COUNT} zones across {led_count} LEDs");
 
     for segment in 0..SEGMENT_COUNT {
-        log::debug!(
-            "zone {}: channels dim={} red={} green={} blue={} yellow={}",
-            segment + 1,
-            ZoneChannel::Dimmer.number(segment),
-            ZoneChannel::Red.number(segment),
-            ZoneChannel::Green.number(segment),
-            ZoneChannel::Blue.number(segment),
-            ZoneChannel::Yellow.number(segment)
-        );
+        let channels = ZoneChannel::iter()
+            .map(|channel| format!("{channel}={}", channel.number(segment)))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        log::debug!("zone {}: channels {channels}", segment + 1);
     }
 
-    log::debug!(
-        "extra channels: fog={} strobe={} cue={} keyframe={} beatline={} bonus={} post={} drums={} guitar={} bass={} keys={}",
-        ExtraChannel::Fog.number(),
-        ExtraChannel::Strobe.number(),
-        ExtraChannel::Cue.number(),
-        ExtraChannel::Keyframe.number(),
-        ExtraChannel::Beatline.number(),
-        ExtraChannel::BonusEffect.number(),
-        ExtraChannel::PostProcessing.number(),
-        ExtraChannel::Drums.number(),
-        ExtraChannel::Guitar.number(),
-        ExtraChannel::Bass.number(),
-        ExtraChannel::Keys.number(),
-    );
+    let extras = ExtraChannel::iter()
+        .map(|channel| format!("{channel}={}", channel.number()))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    log::debug!("extra channels: {extras}");
 }
 
 #[derive(Default)]
