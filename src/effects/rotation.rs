@@ -1,10 +1,10 @@
 mod render;
 mod track;
 
-use std::iter;
 use std::ops::Add as _;
 use std::time::{Duration, Instant};
 
+use itertools::{Itertools as _, iterate, izip};
 use strum::Display;
 
 use crate::color::Rgb;
@@ -91,22 +91,17 @@ impl CircularChannelPattern {
 
     /// Returns `None` unless `next` is one step away in exactly one direction.
     fn direction_to(self, next: Self) -> Option<Direction> {
-        match (
-            self.rotated(Direction::Ascending) == next,
-            self.rotated(Direction::Descending) == next,
-        ) {
-            (true, false) => Some(Direction::Ascending),
-            (false, true) => Some(Direction::Descending),
-            _ => None,
-        }
+        [Direction::Ascending, Direction::Descending]
+            .into_iter()
+            .filter(|&direction| self.rotated(direction) == next)
+            .exactly_one()
+            .ok()
     }
 
     fn is_rotationally_equivalent(self, other: Self) -> bool {
-        iter::successors(Some(self), |pattern| {
-            Some(pattern.rotated(Direction::Ascending))
-        })
-        .take(SEGMENT_COUNT)
-        .any(|pattern| pattern == other)
+        iterate(self, |pattern| pattern.rotated(Direction::Ascending))
+            .take(SEGMENT_COUNT)
+            .contains(&other)
     }
 }
 
@@ -241,10 +236,7 @@ impl CircularRotationAnimator {
         // Dimmers are fixed per-zone levels, so they don't move with the lights.
         let dimmer_levels = layout.zone_pixels(&snapshot.zones, |zone| zone.dimmer_level());
 
-        let frame = additive
-            .as_slice()
-            .iter()
-            .zip(dimmer_levels)
+        let frame = izip!(additive.as_slice(), dimmer_levels)
             .map(|(&color, dimmer_level)| tone_map_additive_rgb(color) * dimmer_level)
             .collect();
 

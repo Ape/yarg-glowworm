@@ -1,3 +1,4 @@
+use itertools::Itertools as _;
 use strum::{FromRepr, IntoEnumIterator as _, IntoStaticStr};
 
 use super::decode::{ExtraChannel, ZoneChannel};
@@ -9,7 +10,6 @@ pub fn log_mapping(universe: u16, led_count: usize) {
     for segment in 0..SEGMENT_COUNT {
         let channels = ZoneChannel::iter()
             .map(|channel| format!("{channel}={}", channel.number(segment)))
-            .collect::<Vec<_>>()
             .join(" ");
 
         log::debug!("zone {}: channels {channels}", segment + 1);
@@ -17,7 +17,6 @@ pub fn log_mapping(universe: u16, led_count: usize) {
 
     let extras = ExtraChannel::iter()
         .map(|channel| format!("{channel}={}", channel.number()))
-        .collect::<Vec<_>>()
         .join(" ");
 
     log::debug!("extra channels: {extras}");

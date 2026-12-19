@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use itertools::chain;
+
 use crate::config::Config;
 use crate::effects::EffectPipeline;
 use crate::frame::Frame;
@@ -65,9 +67,7 @@ impl BridgeEngine {
             .front()
             .map(|timed| timed.received_at + self.effect_delay);
 
-        [effects_wakeup, delay_wakeup]
-            .into_iter()
-            .flatten()
+        chain!(effects_wakeup, delay_wakeup)
             .min()
             .map_or(MAX_RECV_TIMEOUT, |target| {
                 target

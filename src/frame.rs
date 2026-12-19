@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use itertools::izip;
+
 use crate::color::Rgb;
 
 #[derive(Clone, PartialEq)]
@@ -23,14 +25,11 @@ impl Frame {
     }
 
     pub fn zip(&self, other: &Self) -> impl Iterator<Item = (Rgb, Rgb)> {
-        self.pixels
-            .iter()
-            .copied()
-            .zip(other.pixels.iter().copied())
+        izip!(&self.pixels, &other.pixels).map(|(&left, &right)| (left, right))
     }
 
     pub fn zip_apply(&mut self, other: &Self, operation: impl Fn(Rgb, Rgb) -> Rgb) {
-        for (pixel, &other) in self.pixels.iter_mut().zip(&other.pixels) {
+        for (pixel, &other) in izip!(&mut self.pixels, &other.pixels) {
             *pixel = operation(*pixel, other);
         }
     }

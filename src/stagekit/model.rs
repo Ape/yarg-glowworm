@@ -1,6 +1,6 @@
 use std::iter;
-use std::ops::Range;
 
+use itertools::Itertools as _;
 use strum::{Display, FromRepr, IntoStaticStr};
 
 pub const SEGMENT_COUNT: usize = 8;
@@ -71,9 +71,11 @@ impl Snapshot {
     }
 
     pub fn has_uniform_active_dimmer(&self) -> bool {
-        let dimmer = self.zones[0].dimmer;
-
-        dimmer != 0 && self.zones.iter().all(|zone| zone.dimmer == dimmer)
+        self.zones
+            .iter()
+            .map(|zone| zone.dimmer)
+            .all_equal_value()
+            .is_ok_and(|dimmer| dimmer != 0)
     }
 }
 
@@ -96,18 +98,17 @@ impl LedLayout {
         (led as f32 + 0.5) / self.pixel_count as f32
     }
 
-    pub fn zone_range(self, segment: usize) -> Range<usize> {
-        segment * self.pixel_count / SEGMENT_COUNT..(segment + 1) * self.pixel_count / SEGMENT_COUNT
-    }
-
     pub fn zone_pixels<T: Clone>(
         self,
         zones: &[Zone; SEGMENT_COUNT],
         value: impl Fn(&Zone) -> T,
     ) -> impl Iterator<Item = T> {
-        zones.iter().enumerate().flat_map(move |(segment, zone)| {
-            iter::repeat_n(value(zone), self.zone_range(segment).len())
-        })
+        let boundaries = (0..=SEGMENT_COUNT).map(move |i| i * self.pixel_count / SEGMENT_COUNT);
+
+        boundaries
+            .tuple_windows()
+            .zip(zones)
+            .flat_map(move |((start, end), zone)| iter::repeat_n(value(zone), end - start))
     }
 }
 
