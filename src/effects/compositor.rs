@@ -53,13 +53,13 @@ impl FrameCompositor {
 
         let handoff_active = rotation.is_some() && self.rotation_handoff.frame_needed();
         if snapshot_changed && (rotation.is_none() || handoff_active) {
-            self.fade.set_target(base.clone(), now);
+            self.fade.set_target(&base, now);
         }
 
         match rotation {
             Some(rotation) if handoff_active => {
-                let pulse = self.fade.next_frame(now).unwrap_or_else(|| base.clone());
-                self.rotation_handoff.blend_frame(&pulse, &rotation, now)
+                let pulse = self.fade.next_frame(now).unwrap_or(base);
+                self.rotation_handoff.blend_frame(&pulse, rotation, now)
             }
             Some(rotation) => {
                 self.fade.set_current(rotation.clone());
@@ -67,7 +67,7 @@ impl FrameCompositor {
             }
             None if strobe_flash => {
                 self.rotation_handoff.cancel();
-                self.fade.peek_frame(now).unwrap_or_else(|| base.clone())
+                self.fade.peek_frame(now).unwrap_or(base)
             }
             None => {
                 self.rotation_handoff.cancel();

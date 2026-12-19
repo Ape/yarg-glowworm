@@ -30,16 +30,16 @@ impl FadeOutAnimator {
         }
     }
 
-    pub fn set_target(&mut self, target: Frame, now: Instant) {
+    pub fn set_target(&mut self, target: &Frame, now: Instant) {
         if self
             .transition
             .as_ref()
-            .is_some_and(|transition| transition.target == target)
+            .is_some_and(|transition| &transition.target == target)
         {
             return;
         }
 
-        if self.transition.is_none() && self.last_sent_base.as_ref() == Some(&target) {
+        if self.transition.is_none() && self.last_sent_base.as_ref() == Some(target) {
             return;
         }
 
@@ -48,7 +48,7 @@ impl FadeOutAnimator {
             .clone()
             .unwrap_or_else(|| target.clone());
 
-        let duration = if has_fade_out(&previous, &target) {
+        let duration = if has_fade_out(&previous, target) {
             FADE_OUT_DURATION
         } else {
             Duration::ZERO
@@ -56,7 +56,7 @@ impl FadeOutAnimator {
 
         self.transition = Some(FadeTransition {
             previous,
-            target,
+            target: target.clone(),
             started_at: now,
             duration,
         });
@@ -74,12 +74,14 @@ impl FadeOutAnimator {
     pub fn next_frame(&mut self, now: Instant) -> Option<Frame> {
         let transition = self.transition.as_ref()?;
         let progress = transition.progress(now, self.frame_interval);
-        let frame = transition.render(progress);
-        self.last_sent_base = Some(frame.clone());
 
-        if progress >= 1.0 {
-            self.transition = None;
-        }
+        let frame = if progress >= 1.0 {
+            self.transition.take()?.target
+        } else {
+            transition.render(progress)
+        };
+
+        self.last_sent_base = Some(frame.clone());
 
         Some(frame)
     }
@@ -136,12 +138,13 @@ impl RotationHandoffAnimator {
         self.started_at.is_some()
     }
 
-    pub fn blend_frame(&self, pulse: &Frame, rotation: &Frame, now: Instant) -> Frame {
+    pub fn blend_frame(&self, pulse: &Frame, mut rotation: Frame, now: Instant) -> Frame {
         let Some(started_at) = self.started_at else {
-            return rotation.clone();
+            return rotation;
         };
+
         if pulse.len() != rotation.len() {
-            return rotation.clone();
+            return rotation;
         }
 
         let linear_progress = if self.duration.is_zero() {
@@ -152,10 +155,11 @@ impl RotationHandoffAnimator {
         .clamp(0.0, 1.0);
         let progress = rotation_emphasis_curve(linear_progress);
 
-        pulse
-            .zip(rotation)
-            .map(|(pulse, rotation)| pulse.blend(rotation, progress))
-            .collect()
+        for (pixel, &from) in rotation.as_mut_slice().iter_mut().zip(pulse.as_slice()) {
+            *pixel = from.blend(*pixel, progress);
+        }
+
+        rotation
     }
 
     pub fn on_frame_sent(&mut self, now: Instant) {
