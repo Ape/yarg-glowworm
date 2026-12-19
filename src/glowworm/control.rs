@@ -34,7 +34,10 @@ struct ControlState {
 
 impl GlowWormControl {
     pub fn new(config: &Config) -> Result<Self> {
-        let Some(addr) = config.glowworm_control.then_some(config.glowworm_http_addr) else {
+        let Some(addr) = config
+            .glowworm_control
+            .then_some(config.glowworm_http_addr())
+        else {
             return Ok(Self { state: None });
         };
 
