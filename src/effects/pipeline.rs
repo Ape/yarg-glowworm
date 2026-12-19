@@ -7,7 +7,7 @@ use crate::frame::Frame;
 use crate::stagekit::{LedLayout, Snapshot, render_snapshot};
 
 use super::beat::{BeatObservation, BeatTracker};
-use super::compositor::{CompositionRequest, FrameCompositor};
+use super::compositor::FrameCompositor;
 use super::magenta_shockwave::{MagentaShockwaveAnimator, uses_magenta_shockwave};
 use super::rainbow::{RainbowAnimator, uses_rainbow};
 use super::rotation::{CircularRotationAnimator, RotationPass};
@@ -92,21 +92,14 @@ impl EffectPipeline {
 
         let rotation = self.rotation.render_frame(snapshot, self.layout, now);
 
-        // Compose even when flashing to keep the fade and handoff state up to date.
-        let composed = self.compositor.compose(
-            CompositionRequest {
-                base,
-                rotation,
-                snapshot_pending: self.snapshot_pending,
-                strobe_flash,
-            },
-            now,
-        );
+        // Update even when flashing to keep the fade and handoff state up to date.
+        self.compositor
+            .update(&base, rotation.as_ref(), self.snapshot_pending, now);
 
         if strobe_flash {
             Frame::solid(self.layout.pixel_count(), Rgb::WHITE)
         } else {
-            composed
+            self.compositor.render(base, rotation, now)
         }
     }
 

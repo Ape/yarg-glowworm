@@ -11,13 +11,6 @@ pub struct FrameCompositor {
     handoff: Option<Transition>,
 }
 
-pub struct CompositionRequest {
-    pub base: Frame,
-    pub rotation: Option<RotationLayer>,
-    pub snapshot_pending: bool,
-    pub strobe_flash: bool,
-}
-
 impl FrameCompositor {
     pub fn new(frame_interval: Duration) -> Self {
         Self {
@@ -30,38 +23,37 @@ impl FrameCompositor {
         self.fade.frame_needed() || self.handoff.is_some()
     }
 
-    pub fn compose(&mut self, request: CompositionRequest, now: Instant) -> Frame {
-        let CompositionRequest {
-            base,
-            rotation,
-            snapshot_pending,
-            strobe_flash,
-        } = request;
-
+    pub fn update(
+        &mut self,
+        base: &Frame,
+        rotation: Option<&RotationLayer>,
+        snapshot_pending: bool,
+        now: Instant,
+    ) {
         self.handoff = self.handoff.filter(|handoff| !handoff.is_complete(now));
 
-        if rotation.as_ref().is_none_or(|layer| layer.smooth) {
+        if rotation.is_none_or(|layer| layer.smooth) {
             self.handoff = None;
         }
 
-        if let Some(duration) = rotation.as_ref().and_then(|layer| layer.handoff) {
+        if let Some(duration) = rotation.and_then(|layer| layer.handoff) {
             self.handoff = Some(Transition::new(now, duration));
         }
 
-        if snapshot_pending && (rotation.is_none() || self.handoff.is_some()) {
-            self.fade.set_target(&base, now);
+        match rotation {
+            Some(layer) if self.handoff.is_none() => self.fade.set_current(layer.frame.clone()),
+            _ if snapshot_pending => self.fade.set_target(base, now),
+            _ => {}
         }
+    }
 
+    pub fn render(&mut self, base: Frame, rotation: Option<RotationLayer>, now: Instant) -> Frame {
         match (rotation, self.handoff) {
             (Some(layer), Some(handoff)) => {
                 let pulse = self.fade.next_frame(now).unwrap_or(base);
                 blend_handoff(handoff, &pulse, layer.frame, now)
             }
-            (Some(layer), None) => {
-                self.fade.set_current(layer.frame.clone());
-                layer.frame
-            }
-            (None, _) if strobe_flash => base,
+            (Some(layer), None) => layer.frame,
             (None, _) => self.fade.next_frame(now).unwrap_or(base),
         }
     }
