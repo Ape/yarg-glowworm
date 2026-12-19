@@ -10,10 +10,10 @@ device.
 yarg-glowworm \
   --glowworm 192.168.0.50 \
   --leds 120 \
-  --output-bind 192.168.0.1
+  --sacn-bind 192.168.0.1
 ```
 
-Set `--output-bind` to the local IP address of the network interface receiving
+Set `--sacn-bind` to the local IP address of the network interface receiving
 DMX data from YARG, such as `127.0.0.1` or `192.168.0.1`.
 
 Set `--fps` to a frame rate your Glow Worm device can sustain reliably.
