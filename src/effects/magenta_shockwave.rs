@@ -26,33 +26,25 @@ const WAVE_EDGE_WIDTH: f32 = 0.045;
 const WAVE_ARRIVAL: f32 = 0.68;
 const RECOVERY_START: f32 = 0.74;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct MagentaShockwaveAnimator {
-    active_since: Option<Instant>,
+    active_since: Instant,
     impact_signal_was_active: bool,
     impact_started_at: Option<Instant>,
     smoother: OutputSmoother,
 }
 
 impl MagentaShockwaveAnimator {
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant, verbose: bool) {
-        if !uses_magenta_shockwave(snapshot) {
-            if self.active_since.is_some() && verbose {
-                eprintln!("magenta shockwave: returning to YARG zone colors");
-            }
-            *self = Self::default();
-            return;
+    pub fn new(now: Instant) -> Self {
+        Self {
+            active_since: now,
+            impact_signal_was_active: false,
+            impact_started_at: None,
+            smoother: OutputSmoother::default(),
         }
+    }
 
-        if self.active_since.is_none() {
-            self.active_since = Some(now);
-            if verbose {
-                eprintln!(
-                    "magenta shockwave: replacing the Default magenta/amber fill with subtle ribbons and paired side-impact waves"
-                );
-            }
-        }
-
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
         let impact_signal_active = is_impact_signal(snapshot);
         if impact_signal_active && !self.impact_signal_was_active {
             self.impact_started_at = Some(now);
@@ -60,22 +52,10 @@ impl MagentaShockwaveAnimator {
         self.impact_signal_was_active = impact_signal_active;
     }
 
-    pub const fn frame_needed(&self) -> bool {
-        self.active_since.is_some()
-    }
-
-    pub fn render_frame(
-        &mut self,
-        snapshot: &Snapshot,
-        layout: LedLayout,
-        now: Instant,
-    ) -> Option<Frame> {
-        let active_since = self.active_since?;
-        if !uses_magenta_shockwave(snapshot) {
-            return None;
-        }
-
-        let motion_phase = (now.saturating_duration_since(active_since).as_secs_f32()
+    pub fn render_frame(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
+        let motion_phase = (now
+            .saturating_duration_since(self.active_since)
+            .as_secs_f32()
             / AMBIENT_CYCLE.as_secs_f32())
         .rem_euclid(1.0);
 
@@ -128,13 +108,13 @@ impl MagentaShockwaveAnimator {
             })
             .collect::<Frame>();
 
-        Some(self.smoother.render(
+        self.smoother.render(
             target,
             now,
             OUTPUT_RISE_SMOOTHING,
             OUTPUT_FALL_SMOOTHING,
             || render_snapshot(snapshot, layout),
-        ))
+        )
     }
 }
 
@@ -206,7 +186,7 @@ fn wave(turns: f32) -> f32 {
     0.5 + 0.5 * (TAU * turns).sin()
 }
 
-fn uses_magenta_shockwave(snapshot: &Snapshot) -> bool {
+pub fn uses_magenta_shockwave(snapshot: &Snapshot) -> bool {
     snapshot.extras.cue() == Some(Cue::Default)
         && (is_base_pattern(snapshot) || is_impact_signal(snapshot))
 }

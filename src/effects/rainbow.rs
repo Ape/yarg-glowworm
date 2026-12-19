@@ -20,12 +20,11 @@ const RAINBOW_CYCLE_BEATS: f32 = 4.0;
 const ORBIT_CYCLE_BEATS: f32 = 48.0;
 const PRISM_BAND_COUNT: usize = 4;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct RainbowAnimator {
-    active_since: Option<Instant>,
     last_beatline: u8,
     beat: BeatTracker,
-    motion_anchor_at: Option<Instant>,
+    motion_anchor_at: Instant,
     motion_anchor_beats: f32,
     beat_started_at: Option<Instant>,
     beat_strength: f32,
@@ -35,25 +34,21 @@ pub struct RainbowAnimator {
 }
 
 impl RainbowAnimator {
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant, verbose: bool) {
-        if !uses_rainbow(snapshot) {
-            if self.active_since.is_some() && verbose {
-                eprintln!("rainbow: returning to YARG zone colors");
-            }
-            *self = Self::default();
-            return;
+    pub fn new(now: Instant) -> Self {
+        Self {
+            last_beatline: 0,
+            beat: BeatTracker::default(),
+            motion_anchor_at: now,
+            motion_anchor_beats: 0.0,
+            beat_started_at: None,
+            beat_strength: 0.0,
+            kick_signal_was_active: false,
+            kick_started_at: None,
+            smoother: OutputSmoother::default(),
         }
+    }
 
-        if self.active_since.is_none() {
-            self.active_since = Some(now);
-            self.motion_anchor_at = Some(now);
-            if verbose {
-                eprintln!(
-                    "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
-                );
-            }
-        }
-
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
         let beatline = snapshot.extras.beatline;
         if beatline != 0 && beatline != self.last_beatline {
             self.observe_beat(now);
@@ -69,21 +64,7 @@ impl RainbowAnimator {
         self.kick_signal_was_active = kick_signal_active;
     }
 
-    pub const fn frame_needed(&self) -> bool {
-        self.active_since.is_some()
-    }
-
-    pub fn render_frame(
-        &mut self,
-        snapshot: &Snapshot,
-        layout: LedLayout,
-        now: Instant,
-    ) -> Option<Frame> {
-        self.active_since?;
-        if !uses_rainbow(snapshot) {
-            return None;
-        }
-
+    pub fn render_frame(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
         let beat_period = self.beat.period().unwrap_or(DEFAULT_BEAT_PERIOD);
         let musical_beats = self.motion_beats(now, beat_period);
         let rainbow_phase = (musical_beats / RAINBOW_CYCLE_BEATS).rem_euclid(1.0);
@@ -124,13 +105,13 @@ impl RainbowAnimator {
             })
             .collect::<Frame>();
 
-        Some(self.smoother.render(
+        self.smoother.render(
             target,
             now,
             OUTPUT_RISE_SMOOTHING,
             OUTPUT_FALL_SMOOTHING,
             || render_snapshot(snapshot, layout),
-        ))
+        )
     }
 
     fn observe_beat(&mut self, now: Instant) {
@@ -139,17 +120,13 @@ impl RainbowAnimator {
 
         self.beat.observe(now, Some(DEFAULT_BEAT_PERIOD));
 
-        self.motion_anchor_at = Some(now);
+        self.motion_anchor_at = now;
         self.motion_anchor_beats = current_motion_beats;
     }
 
     fn motion_beats(&self, now: Instant, beat_period: Duration) -> f32 {
-        let Some(anchor_at) = self.motion_anchor_at else {
-            return self.motion_anchor_beats;
-        };
-
-        self.motion_anchor_beats
-            + now.saturating_duration_since(anchor_at).as_secs_f32() / beat_period.as_secs_f32()
+        let elapsed = now.saturating_duration_since(self.motion_anchor_at);
+        self.motion_anchor_beats + elapsed.as_secs_f32() / beat_period.as_secs_f32()
     }
 
     fn beat_pulse(&self, now: Instant, beat_period: Duration) -> f32 {
@@ -166,7 +143,7 @@ impl RainbowAnimator {
     }
 }
 
-fn uses_rainbow(snapshot: &Snapshot) -> bool {
+pub fn uses_rainbow(snapshot: &Snapshot) -> bool {
     matches!(
         snapshot.extras.cue(),
         Some(Cue::Intro | Cue::Verse | Cue::Chorus | Cue::Silhouettes | Cue::SilhouettesSpotlight)

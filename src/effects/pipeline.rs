@@ -4,14 +4,14 @@ use crate::frame::Frame;
 use crate::stagekit::{LedLayout, Snapshot, apply_strobe, render_snapshot};
 
 use super::compositor::{CompositionRequest, FrameCompositor};
-use super::magenta_shockwave::MagentaShockwaveAnimator;
-use super::rainbow::RainbowAnimator;
+use super::magenta_shockwave::{MagentaShockwaveAnimator, uses_magenta_shockwave};
+use super::rainbow::{RainbowAnimator, uses_rainbow};
 use super::rotation::CircularRotationAnimator;
 use super::strobe::StrobeScheduler;
 
 #[derive(Debug)]
 pub struct EffectPipeline {
-    replacements: ReplacementEffects,
+    base: BaseEffect,
     strobe: StrobeScheduler,
     rotation: CircularRotationAnimator,
     rotation_lookahead: Option<CircularRotationAnimator>,
@@ -24,10 +24,11 @@ pub struct RenderedFrame {
     pub strobe_flash: bool,
 }
 
-#[derive(Debug, Default)]
-struct ReplacementEffects {
-    rainbow: RainbowAnimator,
-    magenta_shockwave: MagentaShockwaveAnimator,
+#[derive(Debug)]
+enum BaseEffect {
+    Original,
+    Rainbow(RainbowAnimator),
+    MagentaShockwave(MagentaShockwaveAnimator),
 }
 
 impl EffectPipeline {
@@ -37,7 +38,7 @@ impl EffectPipeline {
         use_rotation_lookahead: bool,
     ) -> Self {
         Self {
-            replacements: ReplacementEffects::default(),
+            base: BaseEffect::Original,
             strobe: StrobeScheduler::new(flash_frames, frame_interval),
             rotation: CircularRotationAnimator::new(frame_interval),
             rotation_lookahead: use_rotation_lookahead
@@ -54,7 +55,7 @@ impl EffectPipeline {
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant, verbose: bool) {
         self.strobe.observe_snapshot(snapshot, at, verbose);
-        self.replacements.observe_snapshot(snapshot, at, verbose);
+        self.base.observe_snapshot(snapshot, at, verbose);
         self.rotation
             .observe_snapshot(snapshot, at, verbose, self.rotation_lookahead.as_ref());
     }
@@ -63,7 +64,7 @@ impl EffectPipeline {
         self.strobe.frame_needed(snapshot, now)
             || self.compositor.frame_needed()
             || self.rotation.frame_needed()
-            || self.replacements.frame_needed()
+            || self.base.frame_needed()
     }
 
     pub fn next_strobe_wakeup(&self, snapshot: &Snapshot, next_send: Instant) -> Option<Instant> {
@@ -79,10 +80,7 @@ impl EffectPipeline {
     ) -> RenderedFrame {
         // Select the base effect source.
         let strobe_flash = self.strobe.should_flash_frame(snapshot, now);
-        let base = self
-            .replacements
-            .render(snapshot, layout, now)
-            .unwrap_or_else(|| render_snapshot(snapshot, layout));
+        let base = self.base.render(snapshot, layout, now);
 
         // Render the optional rotation layer and compose it with the base source.
         let handoff_duration = self.rotation.take_handoff_duration();
@@ -117,22 +115,55 @@ impl EffectPipeline {
     }
 }
 
-impl ReplacementEffects {
+impl BaseEffect {
     fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant, verbose: bool) {
-        self.rainbow.observe_snapshot(snapshot, at, verbose);
-        self.magenta_shockwave
-            .observe_snapshot(snapshot, at, verbose);
+        if uses_rainbow(snapshot) {
+            if !matches!(self, Self::Rainbow(_)) {
+                if verbose {
+                    eprintln!(
+                        "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
+                    );
+                }
+                *self = Self::Rainbow(RainbowAnimator::new(at));
+            }
+        } else if uses_magenta_shockwave(snapshot) {
+            if !matches!(self, Self::MagentaShockwave(_)) {
+                if verbose {
+                    eprintln!(
+                        "magenta shockwave: replacing the Default magenta/amber fill with subtle ribbons and paired side-impact waves"
+                    );
+                }
+                *self = Self::MagentaShockwave(MagentaShockwaveAnimator::new(at));
+            }
+        } else {
+            if verbose {
+                match self {
+                    Self::Original => {}
+                    Self::Rainbow(_) => eprintln!("rainbow: returning to YARG zone colors"),
+                    Self::MagentaShockwave(_) => {
+                        eprintln!("magenta shockwave: returning to YARG zone colors");
+                    }
+                }
+            }
+            *self = Self::Original;
+        }
+
+        match self {
+            Self::Original => {}
+            Self::Rainbow(effect) => effect.observe_snapshot(snapshot, at),
+            Self::MagentaShockwave(effect) => effect.observe_snapshot(snapshot, at),
+        }
     }
 
     fn frame_needed(&self) -> bool {
-        self.rainbow.frame_needed() || self.magenta_shockwave.frame_needed()
+        !matches!(self, Self::Original)
     }
 
-    fn render(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Option<Frame> {
-        if self.rainbow.frame_needed() {
-            self.rainbow.render_frame(snapshot, layout, now)
-        } else {
-            self.magenta_shockwave.render_frame(snapshot, layout, now)
+    fn render(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
+        match self {
+            Self::Original => render_snapshot(snapshot, layout),
+            Self::Rainbow(effect) => effect.render_frame(snapshot, layout, now),
+            Self::MagentaShockwave(effect) => effect.render_frame(snapshot, layout, now),
         }
     }
 }
