@@ -16,7 +16,6 @@ pub struct TimedSnapshot {
 
 pub struct SacnInput {
     receiver: SacnReceiver,
-    dmx: Vec<u8>,
 }
 
 impl SacnInput {
@@ -31,10 +30,7 @@ impl SacnInput {
 
         receiver.listen_universes(&[config.universe])?;
 
-        Ok(Self {
-            receiver,
-            dmx: Vec::new(),
-        })
+        Ok(Self { receiver })
     }
 
     pub fn receive(&mut self, timeout: Duration) -> Result<Option<TimedSnapshot>> {
@@ -48,40 +44,38 @@ impl SacnInput {
             Err(error) => return Err(error),
         };
 
-        let received_at = frames
+        let newest = frames
             .into_iter()
-            .filter_map(|frame| self.update_dmx(frame))
-            .max();
+            .filter(is_dmx_frame)
+            .max_by_key(|frame| frame.recv_timestamp);
 
-        Ok(received_at.map(|received_at| TimedSnapshot {
-            snapshot: decode_snapshot(&self.dmx),
-            received_at,
+        Ok(newest.map(|frame| TimedSnapshot {
+            snapshot: decode_snapshot(&frame.values),
+            received_at: frame.recv_timestamp,
         }))
     }
+}
 
-    fn update_dmx(&mut self, frame: DMXData) -> Option<Instant> {
-        if frame.values.first().copied() != Some(0) {
-            if log::log_enabled!(log::Level::Debug) {
-                let source = frame
-                    .src_cid
-                    .map_or_else(|| "merged sources".to_owned(), |source| source.to_string());
-                let start_code = frame
-                    .values
-                    .first()
-                    .map_or_else(|| "missing".to_owned(), |value| format!("0x{value:02x}"));
-                log::debug!(
-                    "ignoring universe {} from {} with non-DMX start code {}",
-                    frame.universe,
-                    source,
-                    start_code
-                );
-            }
-            return None;
-        }
+fn is_dmx_frame(frame: &DMXData) -> bool {
+    let start_code = frame.values.first();
+    let is_dmx = start_code == Some(&0);
 
-        self.dmx = frame.values;
-        Some(frame.recv_timestamp)
+    if !is_dmx && log::log_enabled!(log::Level::Debug) {
+        let universe = frame.universe;
+
+        let source = frame
+            .src_cid
+            .map_or_else(|| "merged sources".to_owned(), |source| source.to_string());
+
+        let start_code =
+            start_code.map_or_else(|| "missing".to_owned(), |value| format!("0x{value:02x}"));
+
+        log::debug!(
+            "ignoring universe {universe} from {source} with non-DMX start code {start_code}"
+        );
     }
+
+    is_dmx
 }
 
 fn is_timeout_error(error: &anyhow::Error) -> bool {
