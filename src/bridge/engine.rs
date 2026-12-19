@@ -15,16 +15,11 @@ pub struct BridgeEngine {
     effect_delay: Duration,
     frame_interval: Duration,
     current_snapshot: Option<Snapshot>,
-    delayed_snapshots: VecDeque<DelayedSnapshot>,
+    delayed_snapshots: VecDeque<TimedSnapshot>,
     snapshot_logger: SnapshotLogger,
     effects: EffectPipeline,
     snapshot_changed: bool,
     next_send: Instant,
-}
-
-struct DelayedSnapshot {
-    due_at: Instant,
-    snapshot: Snapshot,
 }
 
 impl BridgeEngine {
@@ -49,30 +44,29 @@ impl BridgeEngine {
     }
 
     pub fn ingest(&mut self, timed: TimedSnapshot) {
-        if self.effect_delay.is_zero() {
-            self.activate(timed.snapshot, timed.received_at);
-        } else {
-            self.effects
-                .observe_lookahead(&timed.snapshot, timed.received_at);
-            self.delayed_snapshots.push_back(DelayedSnapshot {
-                due_at: timed.received_at + self.effect_delay,
-                snapshot: timed.snapshot,
-            });
-        }
+        self.effects
+            .observe_lookahead(&timed.snapshot, timed.received_at);
+
+        self.delayed_snapshots.push_back(timed);
     }
 
     pub fn advance(&mut self, now: Instant) {
-        while let Some(delayed) = self
+        while let Some(timed) = self
             .delayed_snapshots
-            .pop_front_if(|delayed| delayed.due_at <= now)
+            .pop_front_if(|timed| timed.received_at + self.effect_delay <= now)
         {
-            self.activate(delayed.snapshot, delayed.due_at);
+            self.activate(timed.snapshot, timed.received_at + self.effect_delay);
         }
     }
 
     pub fn receive_timeout(&self, now: Instant) -> Duration {
         let strobe_wakeup = self.effects.next_strobe_wakeup(self.next_send);
-        let delay_wakeup = self.delayed_snapshots.front().map(|delayed| delayed.due_at);
+
+        let delay_wakeup = self
+            .delayed_snapshots
+            .front()
+            .map(|timed| timed.received_at + self.effect_delay);
+
         let target = [
             self.frame_needed(now).then_some(self.next_send),
             strobe_wakeup,
