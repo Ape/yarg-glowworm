@@ -50,6 +50,22 @@ impl YargColorChannel {
     }
 }
 
+#[derive(Clone, Copy, Debug, Display, Eq, PartialEq)]
+#[strum(serialize_all = "lowercase")]
+enum Direction {
+    Ascending,
+    Descending,
+}
+
+impl Direction {
+    const fn phase_step(self) -> f64 {
+        match self {
+            Self::Ascending => 1.0,
+            Self::Descending => -1.0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct CircularChannelPattern {
     colors: [Rgb; SEGMENT_COUNT],
@@ -63,15 +79,27 @@ impl CircularChannelPattern {
             .count()
     }
 
-    fn rotated(self, direction: i8) -> Self {
+    fn rotated(self, direction: Direction) -> Self {
         let mut colors = self.colors;
-        if direction > 0 {
-            colors.rotate_right(1);
-        } else {
-            colors.rotate_left(1);
+
+        match direction {
+            Direction::Ascending => colors.rotate_right(1),
+            Direction::Descending => colors.rotate_left(1),
         }
 
         Self { colors }
+    }
+
+    /// Returns `None` unless `next` is one step away in exactly one direction.
+    fn direction_to(self, next: Self) -> Option<Direction> {
+        match (
+            self.rotated(Direction::Ascending) == next,
+            self.rotated(Direction::Descending) == next,
+        ) {
+            (true, false) => Some(Direction::Ascending),
+            (false, true) => Some(Direction::Descending),
+            _ => None,
+        }
     }
 
     fn is_rotationally_equivalent(self, other: Self) -> bool {
@@ -79,7 +107,7 @@ impl CircularChannelPattern {
 
         (0..SEGMENT_COUNT).any(|_| {
             let equivalent = rotated == other;
-            rotated = rotated.rotated(1);
+            rotated = rotated.rotated(Direction::Ascending);
             equivalent
         })
     }
@@ -129,10 +157,10 @@ impl CircularRotationAnimator {
             let was_active = track.is_active();
             let pattern = circular_channel_pattern(snapshot, track.channel());
             let lookahead_hint =
-                lookahead.and_then(|lookahead| lookahead.tracks[index].confirmed_hint());
+                lookahead.and_then(|lookahead| lookahead.tracks[index].rotation_hint());
             track.observe_pattern(
                 pattern,
-                CircularRotationObservation {
+                &CircularRotationObservation {
                     observed_at,
                     verbose,
                     lookahead_hint,
@@ -142,11 +170,12 @@ impl CircularRotationAnimator {
                 },
             );
 
-            if !self.direct_smooth_mode && !was_active && track.is_active() {
-                let duration = track
-                    .step_duration()
-                    .unwrap_or_else(|| track.frame_interval())
-                    .saturating_mul(ROTATION_HANDOFF_STEPS);
+            if !self.direct_smooth_mode
+                && !was_active
+                && track.is_active()
+                && let Some(step_duration) = track.step_duration()
+            {
+                let duration = step_duration.saturating_mul(ROTATION_HANDOFF_STEPS);
                 self.pending_handoff_duration = Some(
                     self.pending_handoff_duration
                         .map_or(duration, |pending| pending.max(duration)),
