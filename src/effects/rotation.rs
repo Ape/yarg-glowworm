@@ -122,6 +122,12 @@ pub struct CircularRotationAnimator {
     last_reliable_step_duration: Option<Duration>,
 }
 
+#[derive(Clone, Copy)]
+pub enum RotationPass<'a> {
+    Lookahead,
+    Playback(Option<&'a CircularRotationAnimator>),
+}
+
 impl CircularRotationAnimator {
     pub fn new(frame_interval: Duration) -> Self {
         Self {
@@ -138,9 +144,12 @@ impl CircularRotationAnimator {
         &mut self,
         snapshot: &Snapshot,
         observed_at: Instant,
-        verbose: bool,
-        lookahead: Option<&Self>,
+        pass: RotationPass<'_>,
     ) {
+        let lookahead = match pass {
+            RotationPass::Lookahead => None,
+            RotationPass::Playback(lookahead) => lookahead,
+        };
         let pattern_context_changed = self
             .last_cue
             .is_some_and(|previous_cue| previous_cue != snapshot.extras.cue);
@@ -162,13 +171,16 @@ impl CircularRotationAnimator {
                 pattern,
                 &CircularRotationObservation {
                     observed_at,
-                    verbose,
                     lookahead_hint,
                     smooth_mode: self.direct_smooth_mode,
                     pattern_context_changed,
                     step_duration_hint,
                 },
             );
+
+            if matches!(pass, RotationPass::Playback(_)) {
+                track.log_transition(was_active);
+            }
 
             if !self.direct_smooth_mode
                 && !was_active

@@ -21,7 +21,6 @@ pub struct Config {
     pub output_bind: SocketAddr,
     pub multicast: bool,
     pub process_preview_data: bool,
-    pub verbose: bool,
     pub mode: RunMode,
 }
 

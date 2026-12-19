@@ -163,14 +163,24 @@ impl Cli {
             output_bind: self.output_bind,
             multicast: self.multicast,
             process_preview_data: self.process_preview_data,
-            verbose: self.verbose,
             mode,
         }
     }
 }
 
 fn main() -> Result<()> {
-    let config = Cli::parse().into_config();
+    let cli = Cli::parse();
+    let filter = if cli.verbose {
+        "yarg_glowworm=debug"
+    } else {
+        "yarg_glowworm=info"
+    };
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(filter))
+        .format_timestamp(None)
+        .format_target(false)
+        .init();
+
+    let config = cli.into_config();
 
     run_bridge(&config)
 }

@@ -17,7 +17,6 @@ pub struct TimedSnapshot {
 pub struct SacnInput {
     receiver: SacnReceiver,
     dmx: Vec<u8>,
-    verbose: bool,
 }
 
 impl SacnInput {
@@ -35,7 +34,6 @@ impl SacnInput {
         Ok(Self {
             receiver,
             dmx: Vec::new(),
-            verbose: config.verbose,
         })
     }
 
@@ -63,7 +61,7 @@ impl SacnInput {
 
     fn update_dmx(&mut self, frame: DMXData) -> Option<Instant> {
         if frame.values.first().copied() != Some(0) {
-            if self.verbose {
+            if log::log_enabled!(log::Level::Debug) {
                 let source = frame
                     .src_cid
                     .map_or_else(|| "merged sources".to_owned(), |source| source.to_string());
@@ -71,9 +69,11 @@ impl SacnInput {
                     .values
                     .first()
                     .map_or_else(|| "missing".to_owned(), |value| format!("0x{value:02x}"));
-                eprintln!(
+                log::debug!(
                     "ignoring universe {} from {} with non-DMX start code {}",
-                    frame.universe, source, start_code
+                    frame.universe,
+                    source,
+                    start_code
                 );
             }
             return None;

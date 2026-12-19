@@ -20,15 +20,17 @@ pub fn run_bridge(config: &Config) -> Result<()> {
     let mut input = SacnInput::bind(config)?;
     let mut output = GlowWormOutput::bind(config)?;
 
-    eprintln!(
+    log::info!(
         "receiving sACN on interface {} universe {}; streaming {} LEDs to {} at up to {} FPS",
-        config.sacn_bind, config.universe, config.led_count, config.glowworm_addr, config.fps
+        config.sacn_bind,
+        config.universe,
+        config.led_count,
+        config.glowworm_addr,
+        config.fps
     );
 
-    if config.verbose {
-        log_mapping(config.universe, config.led_count);
-        log_runtime_options(config);
-    }
+    log_mapping(config.universe, config.led_count);
+    log_runtime_options(config);
 
     let mut engine = BridgeEngine::new(config, Instant::now());
     let mut last_receive_error_log = None;
@@ -45,7 +47,7 @@ pub fn run_bridge(config: &Config) -> Result<()> {
                 let should_log = last_receive_error_log
                     .is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(1));
                 if should_log {
-                    eprintln!("sACN receive error: {err}");
+                    log::warn!("sACN receive error: {err}");
                     last_receive_error_log = Some(Instant::now());
                 }
             }
@@ -68,24 +70,27 @@ fn run_test(config: &Config) -> Result<()> {
 
     let period_frames = match config.mode {
         RunMode::LedTest => {
-            eprintln!(
+            log::info!(
                 "running Glow Worm LED test: cycling one white LED per frame across {} LEDs to {} at {} FPS",
-                config.led_count, config.glowworm_addr, config.fps
+                config.led_count,
+                config.glowworm_addr,
+                config.fps
             );
             config.led_count
         }
         RunMode::StrobeTest => {
-            eprintln!(
+            log::info!(
                 "running Glow Worm strobe test: flashing all {} LEDs for {} frame(s) once per second to {} at {} FPS",
-                config.led_count, config.strobe_frames, config.glowworm_addr, config.fps
+                config.led_count,
+                config.strobe_frames,
+                config.glowworm_addr,
+                config.fps
             );
             (config.fps as usize).max(config.strobe_frames + 1)
         }
         RunMode::Bridge => unreachable!("run_test is only called for test modes"),
     };
-    if config.verbose {
-        log_control_option(config);
-    }
+    log_control_option(config);
     output.startup();
 
     loop {
@@ -109,7 +114,7 @@ fn run_test(config: &Config) -> Result<()> {
 fn log_runtime_options(config: &Config) {
     log_control_option(config);
     if config.effect_delay > Duration::ZERO {
-        eprintln!(
+        log::debug!(
             "YARG zone effects and beat sync delayed by {} ms",
             config.effect_delay.as_millis()
         );
@@ -118,7 +123,7 @@ fn log_runtime_options(config: &Config) {
 
 fn log_control_option(config: &Config) {
     if config.glowworm_control {
-        eprintln!(
+        log::debug!(
             "Glow Worm startup control enabled via http://{}",
             config.glowworm_http_addr
         );

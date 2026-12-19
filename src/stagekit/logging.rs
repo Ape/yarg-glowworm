@@ -4,10 +4,10 @@ use super::decode::{ExtraChannel, ZoneChannel};
 use super::model::{Cue, Extras, SEGMENT_COUNT, Snapshot, StrobeMode, Zone};
 
 pub fn log_mapping(universe: u16, led_count: usize) {
-    eprintln!("mapping: universe {universe}, {SEGMENT_COUNT} zones across {led_count} LEDs");
+    log::debug!("mapping: universe {universe}, {SEGMENT_COUNT} zones across {led_count} LEDs");
 
     for segment in 0..SEGMENT_COUNT {
-        eprintln!(
+        log::debug!(
             "zone {}: channels dim={} red={} green={} blue={} yellow={} fog={} strobe={}",
             segment + 1,
             ZoneChannel::Dimmer.number(segment),
@@ -20,7 +20,7 @@ pub fn log_mapping(universe: u16, led_count: usize) {
         );
     }
 
-    eprintln!(
+    log::debug!(
         "extra channels: cue={} keyframe={} beatline={} bonus={} post={} drums={} guitar={} bass={} keys={}",
         ExtraChannel::Cue.number(),
         ExtraChannel::Keyframe.number(),
@@ -34,7 +34,21 @@ pub fn log_mapping(universe: u16, led_count: usize) {
     );
 }
 
-pub fn log_snapshot(snapshot: &Snapshot, previous: Option<&Snapshot>) {
+#[derive(Debug, Default)]
+pub struct SnapshotLogger {
+    previous: Option<Snapshot>,
+}
+
+impl SnapshotLogger {
+    pub fn observe(&mut self, snapshot: &Snapshot) {
+        if log::log_enabled!(log::Level::Debug) && self.previous.as_ref() != Some(snapshot) {
+            log_snapshot(snapshot, self.previous.as_ref());
+            self.previous = Some(*snapshot);
+        }
+    }
+}
+
+fn log_snapshot(snapshot: &Snapshot, previous: Option<&Snapshot>) {
     if previous.is_none_or(|previous| previous.extras != snapshot.extras) {
         log_extras(&snapshot.extras);
     }
@@ -47,7 +61,7 @@ pub fn log_snapshot(snapshot: &Snapshot, previous: Option<&Snapshot>) {
 }
 
 fn log_extras(extras: &Extras) {
-    eprintln!(
+    log::debug!(
         "extras: cue={} keyframe={} beatline={} bonus={} post={} instruments drums={} guitar={} bass={} keys={}",
         named_value(extras.cue, Cue::from_repr),
         named_value(extras.keyframe, YargKeyframe::from_repr),
@@ -62,7 +76,7 @@ fn log_extras(extras: &Extras) {
 }
 
 fn log_zone(index: usize, zone: &Zone) {
-    eprintln!(
+    log::debug!(
         "zone {}: dim={} red={} green={} blue={} yellow={} fog={} strobe={}",
         index + 1,
         zone.dimmer,

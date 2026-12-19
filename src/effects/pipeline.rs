@@ -6,7 +6,7 @@ use crate::stagekit::{LedLayout, Snapshot, apply_strobe, render_snapshot};
 use super::compositor::{CompositionRequest, FrameCompositor};
 use super::magenta_shockwave::{MagentaShockwaveAnimator, uses_magenta_shockwave};
 use super::rainbow::{RainbowAnimator, uses_rainbow};
-use super::rotation::CircularRotationAnimator;
+use super::rotation::{CircularRotationAnimator, RotationPass};
 use super::strobe::StrobeScheduler;
 
 #[derive(Debug)]
@@ -49,15 +49,18 @@ impl EffectPipeline {
 
     pub fn observe_lookahead(&mut self, snapshot: &Snapshot, at: Instant) {
         if let Some(lookahead) = self.rotation_lookahead.as_mut() {
-            lookahead.observe_snapshot(snapshot, at, false, None);
+            lookahead.observe_snapshot(snapshot, at, RotationPass::Lookahead);
         }
     }
 
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant, verbose: bool) {
-        self.strobe.observe_snapshot(snapshot, at, verbose);
-        self.base.observe_snapshot(snapshot, at, verbose);
-        self.rotation
-            .observe_snapshot(snapshot, at, verbose, self.rotation_lookahead.as_ref());
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant) {
+        self.strobe.observe_snapshot(snapshot, at);
+        self.base.observe_snapshot(snapshot, at);
+        self.rotation.observe_snapshot(
+            snapshot,
+            at,
+            RotationPass::Playback(self.rotation_lookahead.as_ref()),
+        );
     }
 
     pub fn frame_needed(&self, snapshot: &Snapshot, now: Instant) -> bool {
@@ -116,33 +119,27 @@ impl EffectPipeline {
 }
 
 impl BaseEffect {
-    fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant, verbose: bool) {
+    fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant) {
         if uses_rainbow(snapshot) {
             if !matches!(self, Self::Rainbow(_)) {
-                if verbose {
-                    eprintln!(
-                        "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
-                    );
-                }
+                log::debug!(
+                    "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
+                );
                 *self = Self::Rainbow(RainbowAnimator::new(at));
             }
         } else if uses_magenta_shockwave(snapshot) {
             if !matches!(self, Self::MagentaShockwave(_)) {
-                if verbose {
-                    eprintln!(
-                        "magenta shockwave: replacing the Default magenta/amber fill with subtle ribbons and paired side-impact waves"
-                    );
-                }
+                log::debug!(
+                    "magenta shockwave: replacing the Default magenta/amber fill with subtle ribbons and paired side-impact waves"
+                );
                 *self = Self::MagentaShockwave(MagentaShockwaveAnimator::new(at));
             }
         } else {
-            if verbose {
-                match self {
-                    Self::Original => {}
-                    Self::Rainbow(_) => eprintln!("rainbow: returning to YARG zone colors"),
-                    Self::MagentaShockwave(_) => {
-                        eprintln!("magenta shockwave: returning to YARG zone colors");
-                    }
+            match self {
+                Self::Original => {}
+                Self::Rainbow(_) => log::debug!("rainbow: returning to YARG zone colors"),
+                Self::MagentaShockwave(_) => {
+                    log::debug!("magenta shockwave: returning to YARG zone colors");
                 }
             }
             *self = Self::Original;

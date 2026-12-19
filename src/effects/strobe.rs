@@ -46,9 +46,9 @@ impl StrobeScheduler {
         }
     }
 
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant, verbose: bool) {
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
         let mode = snapshot.strongest_strobe_mode();
-        self.log_mode(mode, verbose);
+        self.log_mode(mode);
 
         if mode.is_none() {
             self.next_flash = None;
@@ -57,7 +57,7 @@ impl StrobeScheduler {
 
         let beatline_active = snapshot.extras.beatline_active();
         if beatline_active && !self.beatline_was_active {
-            self.observe_beat(now, mode, verbose);
+            self.observe_beat(now, mode);
         }
         self.beatline_was_active = beatline_active;
 
@@ -111,9 +111,9 @@ impl StrobeScheduler {
         }
     }
 
-    fn observe_beat(&mut self, now: Instant, mode: Option<StrobeMode>, verbose: bool) {
+    fn observe_beat(&mut self, now: Instant, mode: Option<StrobeMode>) {
         if let Some(beat_period) = self.beat.observe(now, None) {
-            self.log_bpm(beat_period, mode, verbose);
+            self.log_bpm(beat_period, mode);
         }
 
         if mode.is_some() {
@@ -164,25 +164,27 @@ impl StrobeScheduler {
         now + duration_for_frames(self.output_frame_interval, blocked_frames)
     }
 
-    fn log_mode(&mut self, mode: Option<StrobeMode>, verbose: bool) {
-        if !verbose || self.last_logged_mode == LoggedStrobeMode::Value(mode) {
+    fn log_mode(&mut self, mode: Option<StrobeMode>) {
+        if !log::log_enabled!(log::Level::Debug)
+            || self.last_logged_mode == LoggedStrobeMode::Value(mode)
+        {
             return;
         }
 
         match mode {
-            Some(mode) => eprintln!(
+            Some(mode) => log::debug!(
                 "strobe sync: {} mode, flashing every {} note when BPM is locked",
                 mode,
                 note_name(mode)
             ),
-            None => eprintln!("strobe sync: Off"),
+            None => log::debug!("strobe sync: Off"),
         }
 
         self.last_logged_mode = LoggedStrobeMode::Value(mode);
     }
 
-    fn log_bpm(&mut self, beat_period: Duration, mode: Option<StrobeMode>, verbose: bool) {
-        if !verbose {
+    fn log_bpm(&mut self, beat_period: Duration, mode: Option<StrobeMode>) {
+        if !log::log_enabled!(log::Level::Debug) {
             return;
         }
 
@@ -192,14 +194,14 @@ impl StrobeScheduler {
         }
 
         if let Some(mode) = mode {
-            eprintln!(
+            log::debug!(
                 "beat sync: {bpm} BPM; {} strobe interval {:.1} ms ({})",
                 mode,
                 strobe_interval(beat_period, mode).as_secs_f64() * 1_000.0,
                 note_name(mode)
             );
         } else {
-            eprintln!("beat sync: {bpm} BPM");
+            log::debug!("beat sync: {bpm} BPM");
         }
 
         self.last_logged_bpm = Some(bpm);

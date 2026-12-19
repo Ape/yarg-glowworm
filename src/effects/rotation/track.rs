@@ -24,7 +24,6 @@ pub struct CircularRotationHint {
 #[derive(Clone, Copy, Debug)]
 pub struct CircularRotationObservation {
     pub observed_at: Instant,
-    pub verbose: bool,
     pub lookahead_hint: Option<CircularRotationHint>,
     pub smooth_mode: bool,
     pub pattern_context_changed: bool,
@@ -251,7 +250,7 @@ impl CircularRotationTrack {
         });
 
         if observation.pattern_context_changed {
-            self.reset(current, observation.verbose);
+            self.reset(current);
             return;
         }
 
@@ -260,13 +259,13 @@ impl CircularRotationTrack {
 
         let Some(current) = current else {
             if !keep_running {
-                self.reset(None, observation.verbose);
+                self.reset(None);
             }
             return;
         };
 
         let Some(previous) = self.state.last_observation() else {
-            self.reset(Some(current), observation.verbose);
+            self.reset(Some(current));
             return;
         };
 
@@ -281,7 +280,7 @@ impl CircularRotationTrack {
 
         match &mut self.state {
             TrackState::Tracking(rotation) if keep_running => rotation.last_observation = current,
-            _ => self.reset(Some(current), observation.verbose),
+            _ => self.reset(Some(current)),
         }
     }
 
@@ -292,7 +291,6 @@ impl CircularRotationTrack {
         direction: Direction,
         observation: &CircularRotationObservation,
     ) {
-        let was_active = self.is_active();
         let continued = self
             .state
             .rotation()
@@ -324,13 +322,9 @@ impl CircularRotationTrack {
             step_duration,
             motion,
         });
-
-        if observation.verbose {
-            self.log_transition(was_active);
-        }
     }
 
-    fn log_transition(&self, was_active: bool) {
+    pub fn log_transition(&self, was_active: bool) {
         let started = self
             .state
             .rotation()
@@ -410,11 +404,7 @@ impl CircularRotationTrack {
         }
     }
 
-    fn reset(&mut self, observation: Option<TimedPattern>, verbose: bool) {
-        if verbose && self.is_active() {
-            self.log_stopped();
-        }
-
+    fn reset(&mut self, observation: Option<TimedPattern>) {
         self.state = observation.map_or(TrackState::Idle, TrackState::Candidate);
     }
 
@@ -426,7 +416,7 @@ impl CircularRotationTrack {
             RotationPhase::Stepped { .. } => "smoothing over",
         };
 
-        eprintln!(
+        log::debug!(
             "circular rotation: detected {} channel pattern with {} light(s) moving in {direction} zone order; {behavior} {:.1} ms per zone",
             self.channel,
             rotation.last_observation.pattern.active_count(),
@@ -435,7 +425,7 @@ impl CircularRotationTrack {
     }
 
     fn log_stopped(&self) {
-        eprintln!(
+        log::debug!(
             "circular rotation: {} channel stopped; returning it to zone snapshots",
             self.channel
         );

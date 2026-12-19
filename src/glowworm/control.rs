@@ -28,7 +28,6 @@ struct ControlState {
     addr: SocketAddr,
     client: reqwest::blocking::Client,
     brightness: u8,
-    verbose: bool,
     last_attempt: Option<Instant>,
     last_success: Option<Instant>,
     last_stream_frame: Option<Instant>,
@@ -52,7 +51,6 @@ impl GlowWormControl {
                 addr,
                 client,
                 brightness: config.brightness,
-                verbose: config.verbose,
                 last_attempt: None,
                 last_success: None,
                 last_stream_frame: None,
@@ -107,9 +105,7 @@ impl ControlState {
         match self.send_bias_light_control() {
             Ok(()) => {
                 self.last_success = Some(Instant::now());
-                if self.verbose {
-                    eprintln!("requested Glow Worm ON/Bias light ({reason})");
-                }
+                log::debug!("requested Glow Worm ON/Bias light ({reason})");
             }
             Err(error) => {
                 let should_log = self
@@ -117,9 +113,11 @@ impl ControlState {
                     .is_none_or(|last| last.elapsed() >= CONTROL_RETRY_INTERVAL);
 
                 if should_log {
-                    eprintln!(
+                    log::warn!(
                         "Glow Worm ON/Bias light request to http://{} failed during {}: {}",
-                        self.addr, reason, error
+                        self.addr,
+                        reason,
+                        error
                     );
                     self.last_error_log = Some(Instant::now());
                 }

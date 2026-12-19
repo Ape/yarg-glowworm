@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::config::Config;
 use crate::effects::{EffectPipeline, RenderedFrame};
-use crate::stagekit::{LedLayout, Snapshot, log_snapshot};
+use crate::stagekit::{LedLayout, Snapshot, SnapshotLogger};
 
 use super::input::TimedSnapshot;
 
@@ -15,10 +15,9 @@ pub struct BridgeEngine {
     layout: LedLayout,
     effect_delay: Duration,
     frame_interval: Duration,
-    verbose: bool,
     current_snapshot: Option<Snapshot>,
     delayed_snapshots: VecDeque<DelayedSnapshot>,
-    last_logged_snapshot: Option<Snapshot>,
+    snapshot_logger: SnapshotLogger,
     effects: EffectPipeline,
     snapshot_changed: bool,
     next_send: Instant,
@@ -38,10 +37,9 @@ impl BridgeEngine {
             layout: LedLayout::new(config.led_count),
             effect_delay: config.effect_delay,
             frame_interval,
-            verbose: config.verbose,
             current_snapshot: None,
             delayed_snapshots: VecDeque::new(),
-            last_logged_snapshot: None,
+            snapshot_logger: SnapshotLogger::default(),
             effects: EffectPipeline::new(
                 config.strobe_frames,
                 frame_interval,
@@ -108,10 +106,7 @@ impl BridgeEngine {
             return None;
         }
 
-        if self.verbose && self.last_logged_snapshot.as_ref() != Some(&snapshot) {
-            log_snapshot(&snapshot, self.last_logged_snapshot.as_ref());
-            self.last_logged_snapshot = Some(snapshot);
-        }
+        self.snapshot_logger.observe(&snapshot);
 
         Some(
             self.effects
@@ -131,8 +126,7 @@ impl BridgeEngine {
     }
 
     fn activate(&mut self, snapshot: Snapshot, observed_at: Instant) {
-        self.effects
-            .observe_snapshot(&snapshot, observed_at, self.verbose);
+        self.effects.observe_snapshot(&snapshot, observed_at);
         self.current_snapshot = Some(snapshot);
         self.snapshot_changed = true;
     }
