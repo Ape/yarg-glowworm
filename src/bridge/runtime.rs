@@ -56,8 +56,8 @@ pub fn run_bridge(config: &Config) -> Result<()> {
         engine.advance(now);
 
         if let Some(frame) = engine.render_due(now) {
-            match output.send_frame(&frame.frame) {
-                Ok(sent_at) => engine.frame_sent(sent_at, &frame),
+            match output.send_frame(&frame) {
+                Ok(sent_at) => engine.frame_sent(sent_at),
                 Err(error) => {
                     send_errors.warn("Glow Worm send error", error);
                     engine.frame_failed(Instant::now());

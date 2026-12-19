@@ -9,4 +9,4 @@ mod rotation;
 mod smoothing;
 mod strobe;
 
-pub use pipeline::{EffectPipeline, RenderedFrame};
+pub use pipeline::EffectPipeline;

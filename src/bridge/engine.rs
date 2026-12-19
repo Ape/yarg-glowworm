@@ -2,7 +2,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use crate::config::Config;
-use crate::effects::{EffectPipeline, RenderedFrame};
+use crate::effects::EffectPipeline;
+use crate::frame::Frame;
 use crate::stagekit::{LedLayout, Snapshot, SnapshotLogger};
 
 use super::input::TimedSnapshot;
@@ -75,7 +76,7 @@ impl BridgeEngine {
             })
     }
 
-    pub fn render_due(&mut self, now: Instant) -> Option<RenderedFrame> {
+    pub fn render_due(&mut self, now: Instant) -> Option<Frame> {
         let snapshot = self.current_snapshot?;
         if !self.effects.frame_needed(now) || now < self.next_send {
             return None;
@@ -86,8 +87,8 @@ impl BridgeEngine {
         Some(self.effects.render(&snapshot, now))
     }
 
-    pub fn frame_sent(&mut self, sent_at: Instant, frame: &RenderedFrame) {
-        self.effects.frame_sent(frame.strobe_flash, sent_at);
+    pub fn frame_sent(&mut self, sent_at: Instant) {
+        self.effects.frame_sent(sent_at);
         self.next_send = sent_at + self.frame_interval;
     }
 

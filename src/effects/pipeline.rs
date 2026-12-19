@@ -24,11 +24,6 @@ pub struct EffectPipeline {
     compositor: FrameCompositor,
 }
 
-pub struct RenderedFrame {
-    pub frame: Frame,
-    pub strobe_flash: bool,
-}
-
 #[derive(EnumDiscriminants)]
 #[strum_discriminants(name(EffectKind), derive(Display), strum(serialize_all = "title_case"))]
 enum BaseEffect {
@@ -91,8 +86,8 @@ impl EffectPipeline {
         }
     }
 
-    pub fn render(&mut self, snapshot: &Snapshot, now: Instant) -> RenderedFrame {
-        let strobe_flash = self.strobe.should_flash_frame(now);
+    pub fn render(&mut self, snapshot: &Snapshot, now: Instant) -> Frame {
+        let strobe_flash = self.strobe.render_flash(now);
         let base = self.base.render(snapshot, self.layout, now);
 
         let rotation = self.rotation.render_frame(snapshot, self.layout, now);
@@ -108,20 +103,15 @@ impl EffectPipeline {
             now,
         );
 
-        let frame = if strobe_flash {
+        if strobe_flash {
             Frame::solid(self.layout.pixel_count(), Rgb::WHITE)
         } else {
             composed
-        };
-
-        RenderedFrame {
-            frame,
-            strobe_flash,
         }
     }
 
-    pub fn frame_sent(&mut self, strobe_flash: bool, sent_at: Instant) {
-        self.strobe.on_frame_sent(strobe_flash, sent_at);
+    pub fn frame_sent(&mut self, sent_at: Instant) {
+        self.strobe.on_frame_sent(sent_at);
         self.rotation.on_frame_sent(sent_at);
         self.compositor.on_frame_sent(sent_at);
         self.snapshot_pending = false;

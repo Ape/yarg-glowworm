@@ -24,6 +24,7 @@ pub struct StrobeScheduler {
     output_frame_interval: Duration,
     mode: Option<StrobeMode>,
     burst: Burst,
+    flash_rendered: bool,
     beat_period: Option<Duration>,
     next_flash: Option<Instant>,
     logged_bpm: OnChange<u32>,
@@ -70,15 +71,19 @@ impl StrobeScheduler {
         self.next_flash.is_some_and(|next_flash| now >= next_flash)
     }
 
-    pub fn should_flash_frame(&self, now: Instant) -> bool {
-        match self.burst {
+    pub fn render_flash(&mut self, now: Instant) -> bool {
+        self.flash_rendered = match self.burst {
             Burst::Idle => self.flash_due(now),
             Burst::Flashing { sent } => sent < self.burst_frames(),
             Burst::Restoring => false,
-        }
+        };
+
+        self.flash_rendered
     }
 
-    pub fn on_frame_sent(&mut self, flashed: bool, now: Instant) {
+    pub fn on_frame_sent(&mut self, now: Instant) {
+        let flashed = self.flash_rendered;
+
         let previously_sent = match self.burst {
             Burst::Flashing { sent } => sent,
             Burst::Idle | Burst::Restoring => 0,
