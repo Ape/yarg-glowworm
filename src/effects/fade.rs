@@ -106,8 +106,7 @@ impl FadeTransition {
 }
 
 fn has_fade_out(previous: &Frame, target: &Frame) -> bool {
-    previous.len() == target.len()
-        && previous
-            .zip(target)
-            .any(|(previous, target)| previous.is_on() && !target.is_on())
+    previous
+        .zip(target)
+        .any(|(previous, target)| previous.is_on() && !target.is_on())
 }

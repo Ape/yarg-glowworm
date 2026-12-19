@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::color::Rgb;
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Frame {
     pixels: Box<[Rgb]>,
 }
@@ -24,10 +24,6 @@ impl Frame {
 
     pub fn map(self, operation: impl Fn(Rgb) -> Rgb) -> Self {
         self.pixels.into_iter().map(operation).collect()
-    }
-
-    pub fn len(&self) -> usize {
-        self.pixels.len()
     }
 
     pub fn zip(&self, other: &Self) -> impl Iterator<Item = (Rgb, Rgb)> {

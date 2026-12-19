@@ -8,17 +8,20 @@ use super::animation::mix;
 pub struct OutputSmoother {
     rise_time: Duration,
     fall_time: Duration,
-    rendered_at: Option<Instant>,
-    output: Frame,
+    output: Option<SmoothedOutput>,
+}
+
+struct SmoothedOutput {
+    frame: Frame,
+    rendered_at: Instant,
 }
 
 impl OutputSmoother {
-    pub fn new(rise_time: Duration, fall_time: Duration) -> Self {
+    pub const fn new(rise_time: Duration, fall_time: Duration) -> Self {
         Self {
             rise_time,
             fall_time,
-            rendered_at: None,
-            output: Frame::default(),
+            output: None,
         }
     }
 
@@ -28,23 +31,21 @@ impl OutputSmoother {
         now: Instant,
         initialize: impl FnOnce() -> Frame,
     ) -> Frame {
-        if self.output.len() != target.len() {
-            self.output = initialize();
-            self.rendered_at = Some(now);
-        }
+        let output = self.output.get_or_insert_with(|| SmoothedOutput {
+            frame: initialize(),
+            rendered_at: now,
+        });
 
-        let elapsed = self
-            .rendered_at
-            .map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        let elapsed = now.saturating_duration_since(output.rendered_at);
         let rise_alpha = smoothing_alpha(elapsed, self.rise_time);
         let fall_alpha = smoothing_alpha(elapsed, self.fall_time);
 
-        self.output.zip_apply(target, |previous, target| {
+        output.frame.zip_apply(target, |previous, target| {
             smooth_rgb(previous, target, rise_alpha, fall_alpha)
         });
 
-        self.rendered_at = Some(now);
-        self.output.clone()
+        output.rendered_at = now;
+        output.frame.clone()
     }
 }
 

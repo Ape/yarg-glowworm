@@ -80,10 +80,6 @@ impl FrameCompositor {
 
 impl RotationHandoff {
     fn blend_frame(self, pulse: &Frame, mut rotation: Frame, now: Instant) -> Frame {
-        if pulse.len() != rotation.len() {
-            return rotation;
-        }
-
         let Some(progress) = active_progress(Some(self.started_at), now, self.duration) else {
             return rotation;
         };
