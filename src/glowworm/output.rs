@@ -39,14 +39,18 @@ impl GlowWormOutput {
 
     pub fn send_frame(&mut self, frame: &Frame) -> io::Result<Instant> {
         self.control.prepare_for_frame();
-        send_glowworm_frame(
+
+        let result = send_glowworm_frame(
             &self.socket,
             self.addr,
             frame.as_slice(),
             self.brightness,
             self.frame_num,
-        )?;
+        );
+
+        // A partially sent frame must not share its number with the next one.
         self.frame_num = self.frame_num.wrapping_add(1);
+        result?;
 
         let sent_at = Instant::now();
         self.control.mark_stream_frame_sent(sent_at);

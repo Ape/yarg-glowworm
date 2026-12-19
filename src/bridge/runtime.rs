@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,25 @@ use crate::stagekit::{led_test_frame, log_mapping, strobe_test_frame};
 
 use super::engine::BridgeEngine;
 use super::input::SacnInput;
+
+const ERROR_LOG_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+struct ErrorLog {
+    last_logged: Option<Instant>,
+}
+
+impl ErrorLog {
+    fn warn(&mut self, context: &str, error: impl Display) {
+        if self
+            .last_logged
+            .is_none_or(|last| last.elapsed() >= ERROR_LOG_INTERVAL)
+        {
+            log::warn!("{context}: {error}");
+            self.last_logged = Some(Instant::now());
+        }
+    }
+}
 
 pub fn run_bridge(config: &Config) -> Result<()> {
     config.validate()?;
@@ -33,7 +53,8 @@ pub fn run_bridge(config: &Config) -> Result<()> {
     log_runtime_options(config);
 
     let mut engine = BridgeEngine::new(config, Instant::now());
-    let mut last_receive_error_log = None;
+    let mut receive_errors = ErrorLog::default();
+    let mut send_errors = ErrorLog::default();
     output.startup();
 
     loop {
@@ -43,21 +64,20 @@ pub fn run_bridge(config: &Config) -> Result<()> {
         match input.receive(timeout) {
             Ok(Some(snapshot)) => engine.ingest(snapshot),
             Ok(None) => {}
-            Err(err) => {
-                let should_log = last_receive_error_log
-                    .is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(1));
-                if should_log {
-                    log::warn!("sACN receive error: {err}");
-                    last_receive_error_log = Some(Instant::now());
-                }
-            }
+            Err(error) => receive_errors.warn("sACN receive error", error),
         }
 
         let now = Instant::now();
         engine.advance(now);
+
         if let Some(frame) = engine.render_due(now) {
-            let sent_at = output.send_frame(&frame.frame)?;
-            engine.frame_sent(sent_at, &frame);
+            match output.send_frame(&frame.frame) {
+                Ok(sent_at) => engine.frame_sent(sent_at, &frame),
+                Err(error) => {
+                    send_errors.warn("Glow Worm send error", error);
+                    engine.frame_failed(Instant::now());
+                }
+            }
         }
     }
 }
@@ -67,6 +87,7 @@ fn run_test(config: &Config) -> Result<()> {
     let frame_interval = config.frame_interval();
     let mut frame_in_period = 0_usize;
     let mut next_frame = Instant::now();
+    let mut send_errors = ErrorLog::default();
 
     let period_frames = match config.mode {
         RunMode::LedTest => {
@@ -106,7 +127,11 @@ fn run_test(config: &Config) -> Result<()> {
             ),
             RunMode::Bridge => unreachable!("run_test is only called for test modes"),
         };
-        output.send_frame(&frame)?;
+
+        if let Err(error) = output.send_frame(&frame) {
+            send_errors.warn("Glow Worm send error", error);
+        }
+
         frame_in_period = (frame_in_period + 1) % period_frames;
         next_frame = frame_started + frame_interval;
     }

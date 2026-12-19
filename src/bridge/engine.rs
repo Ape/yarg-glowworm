@@ -104,6 +104,10 @@ impl BridgeEngine {
         self.next_send = sent_at + self.frame_interval;
     }
 
+    pub fn frame_failed(&mut self, failed_at: Instant) {
+        self.next_send = failed_at + self.frame_interval;
+    }
+
     fn frame_needed(&self, now: Instant) -> bool {
         self.snapshot_changed || self.effects.frame_needed(now)
     }
