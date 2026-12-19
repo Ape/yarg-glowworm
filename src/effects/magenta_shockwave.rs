@@ -62,9 +62,7 @@ impl MagentaShockwaveAnimator {
         let crest_color = Rgb::from_u8(255, 220, 246);
 
         let target = layout
-            .zone_pixels(&snapshot.zones, |zone| {
-                f32::from(zone.dimmer) / f32::from(u8::MAX)
-            })
+            .zone_pixels(&snapshot.zones, |zone| zone.dimmer_level())
             .enumerate()
             .map(|(led, dimmer_level)| {
                 let position = layout.led_position(led);

@@ -22,10 +22,6 @@ impl Frame {
         &self.pixels
     }
 
-    pub fn map(self, operation: impl Fn(Rgb) -> Rgb) -> Self {
-        self.pixels.into_iter().map(operation).collect()
-    }
-
     pub fn zip(&self, other: &Self) -> impl Iterator<Item = (Rgb, Rgb)> {
         self.pixels
             .iter()

@@ -10,7 +10,7 @@ use strum::Display;
 use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{
-    Cue, DmxRgby, LedLayout, SEGMENT_COUNT, Snapshot, Zone, render_rgb, tone_map_additive_rgb,
+    Cue, DmxRgby, LedLayout, SEGMENT_COUNT, Snapshot, Zone, additive_rgb, tone_map_additive_rgb,
 };
 
 use render::stagekit_channel_frame;
@@ -45,7 +45,7 @@ impl YargColorChannel {
             Self::Yellow => DmxRgby::new(0, 0, 0, yellow),
         };
 
-        render_rgb(zone.dimmer, channels)
+        additive_rgb(channels)
     }
 }
 
@@ -238,8 +238,18 @@ impl CircularRotationAnimator {
                 sum
             })?;
 
+        // Dimmers are fixed per-zone levels, so they don't move with the lights.
+        let dimmer_levels = layout.zone_pixels(&snapshot.zones, |zone| zone.dimmer_level());
+
+        let frame = additive
+            .as_slice()
+            .iter()
+            .zip(dimmer_levels)
+            .map(|(&color, dimmer_level)| tone_map_additive_rgb(color) * dimmer_level)
+            .collect();
+
         Some(RotationLayer {
-            frame: additive.map(tone_map_additive_rgb),
+            frame,
             smooth: uses_direct_smooth_rotation(snapshot),
             handoff,
         })
