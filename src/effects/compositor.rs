@@ -68,7 +68,7 @@ impl FrameCompositor {
                 self.fade.set_current(layer.frame.clone());
                 layer.frame
             }
-            (None, _) if strobe_flash => self.fade.peek_frame(now).unwrap_or(base),
+            (None, _) if strobe_flash => base,
             (None, _) => self.fade.next_frame(now).unwrap_or(base),
         }
     }

@@ -5,7 +5,6 @@ use strum::{Display, FromRepr, IntoStaticStr};
 
 pub const SEGMENT_COUNT: usize = 8;
 
-/// Raw RGBY channel values decoded from the YARG StageKit DMX mapping.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct DmxRgby {
     pub red: u8,
@@ -29,22 +28,12 @@ impl DmxRgby {
 pub struct Zone {
     pub dimmer: u8,
     pub channels: DmxRgby,
-    pub fog: u8,
-    pub strobe: u8,
-}
-
-impl Zone {
-    pub fn strobe_mode(self) -> Option<StrobeMode> {
-        StrobeMode::from_repr(self.strobe)
-    }
-
-    pub const fn has_strobe_signal(self) -> bool {
-        self.strobe != 0
-    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Extras {
+    pub fog: u8,
+    pub strobe: u8,
     pub cue: u8,
     pub keyframe: u8,
     pub beatline: u8,
@@ -60,6 +49,14 @@ impl Extras {
     pub fn cue(self) -> Option<Cue> {
         Cue::from_repr(self.cue)
     }
+
+    pub fn beatline(self) -> Option<Beatline> {
+        Beatline::from_repr(self.beatline)
+    }
+
+    pub fn strobe_mode(self) -> Option<StrobeMode> {
+        StrobeMode::from_repr(self.strobe)
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -69,17 +66,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn strongest_strobe_mode(&self) -> Option<StrobeMode> {
-        self.zones
-            .iter()
-            .filter_map(|zone| zone.strobe_mode())
-            .max()
-    }
-
-    pub fn has_strobe_signal(&self) -> bool {
-        self.zones.iter().any(|zone| zone.has_strobe_signal())
-    }
-
     pub fn all_zones_have_channels(&self, channels: DmxRgby) -> bool {
         self.zones.iter().all(|zone| zone.channels == channels)
     }
@@ -155,7 +141,14 @@ pub enum Cue {
     BigRockEnding = 240,
 }
 
-#[derive(Clone, Copy, Display, Eq, FromRepr, IntoStaticStr, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Eq, FromRepr, IntoStaticStr, PartialEq)]
+#[repr(u8)]
+pub enum Beatline {
+    Measure = 1,
+    Strong = 11,
+}
+
+#[derive(Clone, Copy, Display, Eq, FromRepr, IntoStaticStr, PartialEq)]
 #[repr(u8)]
 pub enum StrobeMode {
     Slow = 64,

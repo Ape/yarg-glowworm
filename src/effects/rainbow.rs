@@ -4,7 +4,7 @@ use palette::{FromColor, Hsv, Srgb};
 
 use crate::color::Rgb;
 use crate::frame::Frame;
-use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
+use crate::stagekit::{Beatline, Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
 
 use super::animation::{RisingEdge, active_progress, smoothstep, smoothstep_between};
 use super::beat::BeatObservation;
@@ -50,7 +50,7 @@ impl RainbowAnimator {
             self.set_beat_period(beat.period.unwrap_or(DEFAULT_BEAT_PERIOD), now);
             self.beat_started_at = Some(now);
 
-            self.beat_strength = if snapshot.extras.beatline == 1 {
+            self.beat_strength = if snapshot.extras.beatline() == Some(Beatline::Measure) {
                 1.0
             } else {
                 0.72

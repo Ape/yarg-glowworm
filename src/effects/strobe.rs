@@ -40,7 +40,7 @@ impl StrobeScheduler {
     }
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, now: Instant) {
-        self.mode = snapshot.strongest_strobe_mode();
+        self.mode = snapshot.extras.strobe_mode();
         self.beat_period = beat.period;
         self.log_mode();
 

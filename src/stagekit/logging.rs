@@ -1,27 +1,27 @@
 use strum::{FromRepr, IntoStaticStr};
 
 use super::decode::{ExtraChannel, ZoneChannel};
-use super::model::{Cue, Extras, SEGMENT_COUNT, Snapshot, StrobeMode, Zone};
+use super::model::{Beatline, Cue, Extras, SEGMENT_COUNT, Snapshot, StrobeMode, Zone};
 
 pub fn log_mapping(universe: u16, led_count: usize) {
     log::debug!("mapping: universe {universe}, {SEGMENT_COUNT} zones across {led_count} LEDs");
 
     for segment in 0..SEGMENT_COUNT {
         log::debug!(
-            "zone {}: channels dim={} red={} green={} blue={} yellow={} fog={} strobe={}",
+            "zone {}: channels dim={} red={} green={} blue={} yellow={}",
             segment + 1,
             ZoneChannel::Dimmer.number(segment),
             ZoneChannel::Red.number(segment),
             ZoneChannel::Green.number(segment),
             ZoneChannel::Blue.number(segment),
-            ZoneChannel::Yellow.number(segment),
-            ZoneChannel::Fog.number(segment),
-            ZoneChannel::Strobe.number(segment)
+            ZoneChannel::Yellow.number(segment)
         );
     }
 
     log::debug!(
-        "extra channels: cue={} keyframe={} beatline={} bonus={} post={} drums={} guitar={} bass={} keys={}",
+        "extra channels: fog={} strobe={} cue={} keyframe={} beatline={} bonus={} post={} drums={} guitar={} bass={} keys={}",
+        ExtraChannel::Fog.number(),
+        ExtraChannel::Strobe.number(),
         ExtraChannel::Cue.number(),
         ExtraChannel::Keyframe.number(),
         ExtraChannel::Beatline.number(),
@@ -62,10 +62,12 @@ fn log_snapshot(snapshot: &Snapshot, previous: Option<&Snapshot>) {
 
 fn log_extras(extras: &Extras) {
     log::debug!(
-        "extras: cue={} keyframe={} beatline={} bonus={} post={} instruments drums={} guitar={} bass={} keys={}",
+        "extras: fog={} strobe={} cue={} keyframe={} beatline={} bonus={} post={} instruments drums={} guitar={} bass={} keys={}",
+        named_value(extras.fog, YargOnOff::from_repr),
+        named_value_or_off(extras.strobe, StrobeMode::from_repr),
         named_value(extras.cue, Cue::from_repr),
         named_value(extras.keyframe, YargKeyframe::from_repr),
-        named_value(extras.beatline, YargBeatline::from_repr),
+        named_value_or_off(extras.beatline, Beatline::from_repr),
         named_value(extras.bonus_effect, YargBonusEffect::from_repr),
         named_value(extras.post_processing, YargPostProcessing::from_repr),
         extras.drums,
@@ -77,15 +79,13 @@ fn log_extras(extras: &Extras) {
 
 fn log_zone(index: usize, zone: &Zone) {
     log::debug!(
-        "zone {}: dim={} red={} green={} blue={} yellow={} fog={} strobe={}",
+        "zone {}: dim={} red={} green={} blue={} yellow={}",
         index + 1,
         zone.dimmer,
         zone.channels.red,
         zone.channels.green,
         zone.channels.blue,
-        zone.channels.yellow,
-        named_value(zone.fog, YargOnOff::from_repr),
-        named_strobe_value(zone.strobe)
+        zone.channels.yellow
     );
 }
 
@@ -94,10 +94,10 @@ fn named_value<T: Into<&'static str>>(value: u8, from_repr: fn(u8) -> Option<T>)
     format!("{value}({name})")
 }
 
-fn named_strobe_value(value: u8) -> String {
+fn named_value_or_off<T: Into<&'static str>>(value: u8, from_repr: fn(u8) -> Option<T>) -> String {
     match value {
         0 => "0(Off)".into(),
-        value => named_value(value, StrobeMode::from_repr),
+        value => named_value(value, from_repr),
     }
 }
 
@@ -115,14 +115,6 @@ enum YargKeyframe {
     KeyframeNext = 3,
     KeyframePrevious = 13,
     KeyframeFirst = 23,
-}
-
-#[derive(FromRepr, IntoStaticStr)]
-#[repr(u8)]
-enum YargBeatline {
-    Off = 0,
-    Measure = 1,
-    Strong = 11,
 }
 
 #[derive(FromRepr, IntoStaticStr)]

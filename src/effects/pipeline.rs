@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
+use crate::color::Rgb;
 use crate::frame::Frame;
-use crate::stagekit::{LedLayout, Snapshot, apply_strobe, render_snapshot};
+use crate::stagekit::{LedLayout, Snapshot, render_snapshot};
 
 use super::beat::{BeatObservation, BeatTracker};
 use super::compositor::{CompositionRequest, FrameCompositor};
@@ -87,13 +88,13 @@ impl EffectPipeline {
     }
 
     pub fn render(&mut self, snapshot: &Snapshot, now: Instant) -> RenderedFrame {
-        // Select the base effect source.
         let strobe_flash = self.strobe.should_flash_frame(now);
         let base = self.base.render(snapshot, self.layout, now);
 
-        // Render the optional rotation layer and compose it with the base source.
         let rotation = self.rotation.render_frame(snapshot, self.layout, now);
-        let mut frame = self.compositor.compose(
+
+        // Compose even when flashing to keep the fade and handoff state up to date.
+        let composed = self.compositor.compose(
             CompositionRequest {
                 base,
                 rotation,
@@ -103,10 +104,11 @@ impl EffectPipeline {
             now,
         );
 
-        // Apply strobe last so it remains an overlay on every source type.
-        if strobe_flash {
-            apply_strobe(snapshot, self.layout, &mut frame);
-        }
+        let frame = if strobe_flash {
+            Frame::solid(self.layout.pixel_count(), Rgb::WHITE)
+        } else {
+            composed
+        };
 
         RenderedFrame {
             frame,

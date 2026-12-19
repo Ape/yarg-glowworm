@@ -256,7 +256,7 @@ fn circular_channel_pattern(
     snapshot: &Snapshot,
     channel: YargColorChannel,
 ) -> Option<CircularChannelPattern> {
-    if snapshot.has_strobe_signal() {
+    if snapshot.extras.strobe_mode().is_some() {
         return None;
     }
 

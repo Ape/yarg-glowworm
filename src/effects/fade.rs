@@ -56,15 +56,6 @@ impl FadeOutAnimator {
         self.transition.is_some()
     }
 
-    pub fn peek_frame(&self, now: Instant) -> Option<Frame> {
-        let transition = self.transition.as_ref()?;
-
-        Some(transition.progress(now).map_or_else(
-            || transition.target.clone(),
-            |progress| transition.render(progress),
-        ))
-    }
-
     pub fn next_frame(&mut self, now: Instant) -> Option<Frame> {
         let transition = self.transition.as_ref()?;
 

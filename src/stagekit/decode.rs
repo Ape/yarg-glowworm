@@ -9,8 +9,6 @@ pub enum ZoneChannel {
     Green = 2,
     Blue = 3,
     Yellow = 4,
-    Fog = 5,
-    Strobe = 6,
 }
 
 impl ZoneChannel {
@@ -21,6 +19,8 @@ impl ZoneChannel {
 
 #[repr(usize)]
 pub enum ExtraChannel {
+    Fog = 6,
+    Strobe = 7,
     Cue = 8,
     Beatline = 14,
     BonusEffect = 15,
@@ -50,8 +50,6 @@ pub fn decode_snapshot(dmx: &[u8]) -> Snapshot {
                 blue: channel(ZoneChannel::Blue),
                 yellow: channel(ZoneChannel::Yellow),
             },
-            fog: channel(ZoneChannel::Fog),
-            strobe: channel(ZoneChannel::Strobe),
         }
     });
     let channel = |channel: ExtraChannel| dmx_channel(dmx, channel.number());
@@ -59,6 +57,8 @@ pub fn decode_snapshot(dmx: &[u8]) -> Snapshot {
     Snapshot {
         zones,
         extras: Extras {
+            fog: channel(ExtraChannel::Fog),
+            strobe: channel(ExtraChannel::Strobe),
             cue: channel(ExtraChannel::Cue),
             keyframe: channel(ExtraChannel::Keyframe),
             beatline: channel(ExtraChannel::Beatline),

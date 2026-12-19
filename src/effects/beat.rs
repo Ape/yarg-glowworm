@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::stagekit::Snapshot;
+use crate::stagekit::{Beatline, Snapshot};
 
 use super::smoothing::smooth_duration;
 
@@ -10,7 +10,7 @@ const MEASURED_PERIOD_WEIGHT: f64 = 0.25;
 
 #[derive(Default)]
 pub struct BeatTracker {
-    last_beatline: u8,
+    last_beatline: Option<Beatline>,
     last_beat: Option<Instant>,
     period: Option<Duration>,
 }
@@ -23,8 +23,8 @@ pub struct BeatObservation {
 
 impl BeatTracker {
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) -> BeatObservation {
-        let beatline = snapshot.extras.beatline;
-        let started = beatline != 0 && beatline != self.last_beatline;
+        let beatline = snapshot.extras.beatline();
+        let started = beatline.is_some() && beatline != self.last_beatline;
         self.last_beatline = beatline;
 
         if started {

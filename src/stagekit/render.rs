@@ -15,14 +15,6 @@ pub fn render_snapshot(snapshot: &Snapshot, layout: LedLayout) -> Frame {
         .collect()
 }
 
-pub fn apply_strobe(snapshot: &Snapshot, layout: LedLayout, frame: &mut Frame) {
-    for (segment, zone) in snapshot.zones.iter().enumerate() {
-        if zone.strobe_mode().is_some() {
-            frame.fill(layout.zone_range(segment), Rgb::WHITE);
-        }
-    }
-}
-
 pub fn render_rgb(dimmer: u8, channels: DmxRgby) -> Rgb {
     let max = f32::from(u8::MAX);
     let additive = Rgb::new(
