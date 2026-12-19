@@ -4,7 +4,7 @@ use crate::frame::Frame;
 
 use super::fade::{FadeOutAnimator, RotationHandoffAnimator};
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct FrameCompositor {
     fade: FadeOutAnimator,
     rotation_handoff: RotationHandoffAnimator,
@@ -21,6 +21,13 @@ pub struct CompositionRequest {
 }
 
 impl FrameCompositor {
+    pub fn new(frame_interval: Duration) -> Self {
+        Self {
+            fade: FadeOutAnimator::new(frame_interval),
+            rotation_handoff: RotationHandoffAnimator::default(),
+        }
+    }
+
     pub fn frame_needed(&self) -> bool {
         self.fade.frame_needed() || self.rotation_handoff.frame_needed()
     }
@@ -46,12 +53,12 @@ impl FrameCompositor {
 
         let handoff_active = rotation.is_some() && self.rotation_handoff.frame_needed();
         if snapshot_changed && (rotation.is_none() || handoff_active) {
-            self.fade.set_target(base.clone());
+            self.fade.set_target(base.clone(), now);
         }
 
         match rotation {
             Some(rotation) if handoff_active => {
-                let pulse = self.fade.next_frame().unwrap_or_else(|| base.clone());
+                let pulse = self.fade.next_frame(now).unwrap_or_else(|| base.clone());
                 self.rotation_handoff.blend_frame(&pulse, &rotation, now)
             }
             Some(rotation) => {
@@ -60,11 +67,11 @@ impl FrameCompositor {
             }
             None if strobe_flash => {
                 self.rotation_handoff.cancel();
-                self.fade.peek_frame().unwrap_or_else(|| base.clone())
+                self.fade.peek_frame(now).unwrap_or_else(|| base.clone())
             }
             None => {
                 self.rotation_handoff.cancel();
-                self.fade.next_frame().unwrap_or(base)
+                self.fade.next_frame(now).unwrap_or(base)
             }
         }
     }

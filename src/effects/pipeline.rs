@@ -43,7 +43,7 @@ impl EffectPipeline {
             rotation: CircularRotationAnimator::new(frame_interval),
             rotation_lookahead: use_rotation_lookahead
                 .then(|| CircularRotationAnimator::new(frame_interval)),
-            compositor: FrameCompositor::default(),
+            compositor: FrameCompositor::new(frame_interval),
         }
     }
 

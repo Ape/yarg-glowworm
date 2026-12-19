@@ -4,10 +4,11 @@ use crate::frame::Frame;
 
 use super::animation::smoothstep;
 
-const FADE_OUT_FRAMES: usize = 12;
+const FADE_OUT_DURATION: Duration = Duration::from_millis(70);
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct FadeOutAnimator {
+    frame_interval: Duration,
     last_sent_base: Option<Frame>,
     transition: Option<FadeTransition>,
 }
@@ -16,12 +17,20 @@ pub struct FadeOutAnimator {
 struct FadeTransition {
     previous: Frame,
     target: Frame,
-    step: usize,
-    steps: usize,
+    started_at: Instant,
+    duration: Duration,
 }
 
 impl FadeOutAnimator {
-    pub fn set_target(&mut self, target: Frame) {
+    pub const fn new(frame_interval: Duration) -> Self {
+        Self {
+            frame_interval,
+            last_sent_base: None,
+            transition: None,
+        }
+    }
+
+    pub fn set_target(&mut self, target: Frame, now: Instant) {
         if self
             .transition
             .as_ref()
@@ -38,16 +47,18 @@ impl FadeOutAnimator {
             .last_sent_base
             .clone()
             .unwrap_or_else(|| target.clone());
-        let steps = if has_fade_out(&previous, &target) {
-            FADE_OUT_FRAMES
+
+        let duration = if has_fade_out(&previous, &target) {
+            FADE_OUT_DURATION
         } else {
-            1
+            Duration::ZERO
         };
+
         self.transition = Some(FadeTransition {
             previous,
             target,
-            step: 1,
-            steps,
+            started_at: now,
+            duration,
         });
     }
 
@@ -55,19 +66,19 @@ impl FadeOutAnimator {
         self.transition.is_some()
     }
 
-    pub fn peek_frame(&self) -> Option<Frame> {
-        self.transition.as_ref().map(FadeTransition::render)
+    pub fn peek_frame(&self, now: Instant) -> Option<Frame> {
+        let transition = self.transition.as_ref()?;
+        Some(transition.render(transition.progress(now, self.frame_interval)))
     }
 
-    pub fn next_frame(&mut self) -> Option<Frame> {
-        let transition = self.transition.as_mut()?;
-        let frame = transition.render();
+    pub fn next_frame(&mut self, now: Instant) -> Option<Frame> {
+        let transition = self.transition.as_ref()?;
+        let progress = transition.progress(now, self.frame_interval);
+        let frame = transition.render(progress);
         self.last_sent_base = Some(frame.clone());
 
-        if transition.step >= transition.steps {
+        if progress >= 1.0 {
             self.transition = None;
-        } else {
-            transition.step += 1;
         }
 
         Some(frame)
@@ -80,12 +91,21 @@ impl FadeOutAnimator {
 }
 
 impl FadeTransition {
-    fn render(&self) -> Frame {
-        if self.steps == 1 {
+    fn progress(&self, now: Instant, frame_interval: Duration) -> f32 {
+        if self.duration.is_zero() {
+            return 1.0;
+        }
+
+        let elapsed = now.saturating_duration_since(self.started_at) + frame_interval;
+        (elapsed.as_secs_f32() / self.duration.as_secs_f32()).min(1.0)
+    }
+
+    fn render(&self, progress: f32) -> Frame {
+        if progress >= 1.0 {
             return self.target.clone();
         }
 
-        let fade_scale = fade_out_scale(self.step);
+        let fade_scale = 1.0 - progress;
 
         self.previous
             .zip(&self.target)
@@ -164,9 +184,4 @@ fn has_fade_out(previous: &Frame, target: &Frame) -> bool {
         && previous
             .zip(target)
             .any(|(previous, target)| previous.is_on() && !target.is_on())
-}
-
-fn fade_out_scale(step: usize) -> f32 {
-    let remaining = FADE_OUT_FRAMES.saturating_sub(step);
-    remaining as f32 / FADE_OUT_FRAMES as f32
 }
