@@ -10,7 +10,7 @@ const CONTROL_TIMEOUT: Duration = Duration::from_millis(300);
 const CONTROL_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const CONTROL_REARM_AFTER: Duration = Duration::from_secs(8);
 
-#[derive(Clone, Copy, Debug, Display, Eq, PartialEq)]
+#[derive(Clone, Copy, Display)]
 #[strum(serialize_all = "snake_case")]
 enum ControlReason {
     Startup,
@@ -18,12 +18,10 @@ enum ControlReason {
     StreamIdle,
 }
 
-#[derive(Debug)]
 pub struct GlowWormControl {
     state: Option<ControlState>,
 }
 
-#[derive(Debug)]
 struct ControlState {
     addr: SocketAddr,
     client: reqwest::blocking::Client,

@@ -34,7 +34,7 @@ pub fn log_mapping(universe: u16, led_count: usize) {
     );
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct SnapshotLogger {
     previous: Option<Snapshot>,
 }

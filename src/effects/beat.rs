@@ -6,7 +6,7 @@ const MIN_BEAT_PERIOD: Duration = Duration::from_millis(200);
 const MAX_BEAT_PERIOD: Duration = Duration::from_secs(2);
 const MEASURED_PERIOD_WEIGHT: f64 = 0.25;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct BeatTracker {
     last_beat: Option<Instant>,
     period: Option<Duration>,

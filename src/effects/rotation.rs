@@ -16,7 +16,7 @@ use track::{CircularRotationObservation, CircularRotationTrack};
 
 const ROTATION_HANDOFF_STEPS: u32 = 6 * SEGMENT_COUNT as u32;
 
-#[derive(Clone, Copy, Debug, Display, Eq, PartialEq)]
+#[derive(Clone, Copy, Display)]
 #[strum(serialize_all = "lowercase")]
 enum YargColorChannel {
     Red,
@@ -50,7 +50,7 @@ impl YargColorChannel {
     }
 }
 
-#[derive(Clone, Copy, Debug, Display, Eq, PartialEq)]
+#[derive(Clone, Copy, Display, Eq, PartialEq)]
 #[strum(serialize_all = "lowercase")]
 enum Direction {
     Ascending,
@@ -66,7 +66,7 @@ impl Direction {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 struct CircularChannelPattern {
     colors: [Rgb; SEGMENT_COUNT],
 }
@@ -113,7 +113,6 @@ impl CircularChannelPattern {
     }
 }
 
-#[derive(Debug)]
 pub struct CircularRotationAnimator {
     tracks: [CircularRotationTrack; YargColorChannel::ALL.len()],
     pending_handoff_duration: Option<Duration>,

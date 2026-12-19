@@ -26,7 +26,6 @@ const WAVE_EDGE_WIDTH: f32 = 0.045;
 const WAVE_ARRIVAL: f32 = 0.68;
 const RECOVERY_START: f32 = 0.74;
 
-#[derive(Debug)]
 pub struct MagentaShockwaveAnimator {
     active_since: Instant,
     impact_signal_was_active: bool,

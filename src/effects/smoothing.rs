@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use crate::color::Rgb;
 use crate::frame::Frame;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct OutputSmoother {
     rendered_at: Option<Instant>,
     output: Frame,

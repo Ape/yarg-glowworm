@@ -6,14 +6,12 @@ use super::animation::{active_progress, smoothstep};
 
 const FADE_OUT_DURATION: Duration = Duration::from_millis(70);
 
-#[derive(Debug)]
 pub struct FadeOutAnimator {
     frame_interval: Duration,
     last_sent_base: Option<Frame>,
     transition: Option<FadeTransition>,
 }
 
-#[derive(Debug)]
 struct FadeTransition {
     previous: Frame,
     target: Frame,
@@ -107,7 +105,7 @@ impl FadeTransition {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct RotationHandoffAnimator {
     started_at: Option<Instant>,
     duration: Duration,

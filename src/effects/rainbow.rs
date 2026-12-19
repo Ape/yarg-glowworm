@@ -20,7 +20,6 @@ const RAINBOW_CYCLE_BEATS: f32 = 4.0;
 const ORBIT_CYCLE_BEATS: f32 = 48.0;
 const PRISM_BAND_COUNT: usize = 4;
 
-#[derive(Debug)]
 pub struct RainbowAnimator {
     last_beatline: u8,
     beat: BeatTracker,

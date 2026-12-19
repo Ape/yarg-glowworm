@@ -6,14 +6,14 @@ use super::beat::BeatTracker;
 
 const STROBE_DUTY_DENOMINATOR: usize = 4;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Default, Eq, PartialEq)]
 enum LoggedStrobeMode {
     #[default]
     Uninitialized,
     Value(Option<StrobeMode>),
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Default, Eq, PartialEq)]
 enum Burst {
     #[default]
     Idle,
@@ -25,7 +25,7 @@ enum Burst {
     Restoring,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct StrobeScheduler {
     flash_frames: usize,
     output_frame_interval: Duration,

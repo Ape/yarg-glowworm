@@ -9,7 +9,6 @@ use super::rainbow::{RainbowAnimator, uses_rainbow};
 use super::rotation::{CircularRotationAnimator, RotationPass};
 use super::strobe::StrobeScheduler;
 
-#[derive(Debug)]
 pub struct EffectPipeline {
     base: BaseEffect,
     strobe: StrobeScheduler,
@@ -18,13 +17,11 @@ pub struct EffectPipeline {
     compositor: FrameCompositor,
 }
 
-#[derive(Debug)]
 pub struct RenderedFrame {
     pub frame: Frame,
     pub strobe_flash: bool,
 }
 
-#[derive(Debug)]
 enum BaseEffect {
     Original,
     Rainbow(RainbowAnimator),

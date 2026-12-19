@@ -6,7 +6,6 @@ use sacn::packet::{E131_MAX_MULTICAST_UNIVERSE, E131_MIN_MULTICAST_UNIVERSE};
 
 use crate::glowworm::GLOWWORM_MAX_LEDS;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
     pub glowworm_addr: SocketAddr,
     pub glowworm_http_addr: SocketAddr,
@@ -24,9 +23,7 @@ pub struct Config {
     pub mode: RunMode,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum RunMode {
-    #[default]
     Bridge,
     LedTest,
     StrobeTest,

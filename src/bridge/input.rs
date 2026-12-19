@@ -8,7 +8,7 @@ use sacn::receive::{DMXData, SacnReceiver};
 use crate::config::Config;
 use crate::stagekit::{Snapshot, decode_snapshot};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct TimedSnapshot {
     pub snapshot: Snapshot,
     pub received_at: Instant,

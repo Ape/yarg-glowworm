@@ -10,7 +10,6 @@ use super::input::TimedSnapshot;
 const MIN_RECV_TIMEOUT: Duration = Duration::from_millis(1);
 const MAX_RECV_TIMEOUT: Duration = Duration::from_millis(100);
 
-#[derive(Debug)]
 pub struct BridgeEngine {
     layout: LedLayout,
     effect_delay: Duration,
@@ -23,7 +22,6 @@ pub struct BridgeEngine {
     next_send: Instant,
 }
 
-#[derive(Clone, Copy, Debug)]
 struct DelayedSnapshot {
     due_at: Instant,
     snapshot: Snapshot,

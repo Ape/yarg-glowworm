@@ -2,7 +2,6 @@ use super::model::{DmxRgby, Extras, Snapshot, Zone};
 
 const CHANNELS_PER_SEGMENT: usize = 8;
 
-#[derive(Clone, Copy, Debug)]
 #[repr(usize)]
 pub enum ZoneChannel {
     Dimmer = 0,
@@ -20,7 +19,6 @@ impl ZoneChannel {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
 #[repr(usize)]
 pub enum ExtraChannel {
     Cue = 8,

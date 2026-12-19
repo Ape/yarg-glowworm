@@ -4,13 +4,11 @@ use crate::frame::Frame;
 
 use super::fade::{FadeOutAnimator, RotationHandoffAnimator};
 
-#[derive(Debug)]
 pub struct FrameCompositor {
     fade: FadeOutAnimator,
     rotation_handoff: RotationHandoffAnimator,
 }
 
-#[derive(Debug)]
 pub struct CompositionRequest {
     pub base: Frame,
     pub rotation: Option<Frame>,

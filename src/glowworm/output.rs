@@ -10,7 +10,6 @@ use crate::frame::Frame;
 use super::control::GlowWormControl;
 use super::stream::send_glowworm_frame;
 
-#[derive(Debug)]
 pub struct GlowWormOutput {
     socket: UdpSocket,
     addr: SocketAddr,

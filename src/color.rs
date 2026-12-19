@@ -6,7 +6,7 @@ use palette::{LinSrgb, Mix, Srgb};
 ///
 /// Components are normally in `0.0..=1.0`. Intermediate effect calculations may carry values
 /// outside that range; conversion to [`LedRgb`] clamps only at the output boundary.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(transparent)]
 pub struct Rgb(Srgb<f32>);
 
@@ -99,7 +99,7 @@ impl From<Srgb<f32>> for Rgb {
 }
 
 /// Quantized, approximately linear LED/PWM values sent to Glow Worm.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct LedRgb(LinSrgb<u8>);
 

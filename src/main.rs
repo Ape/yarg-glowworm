@@ -10,7 +10,7 @@ use yarg_glowworm::{Config, GLOWWORM_MAX_LEDS, RunMode, run_bridge};
 
 const GLOWWORM_HTTP_PORT: u16 = 80;
 
-#[derive(Debug, Parser)]
+#[derive(Parser)]
 #[command(version, about)]
 struct Cli {
     #[arg(

@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::color::Rgb;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Frame {
     pixels: Box<[Rgb]>,
 }

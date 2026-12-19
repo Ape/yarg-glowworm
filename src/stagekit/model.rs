@@ -6,7 +6,7 @@ use strum::{Display, FromRepr, IntoStaticStr};
 pub const SEGMENT_COUNT: usize = 8;
 
 /// Raw RGBY channel values decoded from the YARG StageKit DMX mapping.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct DmxRgby {
     pub red: u8,
     pub green: u8,
@@ -25,7 +25,7 @@ impl DmxRgby {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Zone {
     pub dimmer: u8,
     pub channels: DmxRgby,
@@ -43,7 +43,7 @@ impl Zone {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Extras {
     pub cue: u8,
     pub keyframe: u8,
@@ -66,7 +66,7 @@ impl Extras {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Snapshot {
     pub zones: [Zone; SEGMENT_COUNT],
     pub extras: Extras,
@@ -95,7 +95,7 @@ impl Snapshot {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy)]
 pub struct LedLayout {
     pixel_count: usize,
 }
@@ -124,7 +124,7 @@ impl LedLayout {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, FromRepr, IntoStaticStr, PartialEq)]
+#[derive(Eq, FromRepr, IntoStaticStr, PartialEq)]
 #[repr(u8)]
 pub enum Cue {
     None = 0,
@@ -154,7 +154,7 @@ pub enum Cue {
     BigRockEnding = 240,
 }
 
-#[derive(Clone, Copy, Debug, Display, Eq, FromRepr, IntoStaticStr, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Display, Eq, FromRepr, IntoStaticStr, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum StrobeMode {
     Slow = 64,

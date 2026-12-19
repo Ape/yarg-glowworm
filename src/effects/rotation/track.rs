@@ -9,19 +9,17 @@ use super::{CircularChannelPattern, Direction, YargColorChannel};
 const DIRECT_ROTATION_PROVISIONAL_STEP: Duration = Duration::from_millis(400);
 const MEASURED_STEP_WEIGHT: f64 = 0.25;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 struct TimedPattern {
     pattern: CircularChannelPattern,
     observed_at: Instant,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CircularRotationHint {
     direction: Direction,
     pattern: CircularChannelPattern,
 }
 
-#[derive(Clone, Copy, Debug)]
 pub struct CircularRotationObservation {
     pub observed_at: Instant,
     pub lookahead_hint: Option<CircularRotationHint>,
@@ -30,7 +28,7 @@ pub struct CircularRotationObservation {
     pub step_duration_hint: Option<Duration>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 enum TrackState {
     #[default]
     Idle,
@@ -55,7 +53,7 @@ impl TrackState {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 enum StepDuration {
     Provisional(Duration),
     Confirmed(Duration),
@@ -83,7 +81,6 @@ impl StepDuration {
     }
 }
 
-#[derive(Debug)]
 struct TrackedRotation {
     last_observation: TimedPattern,
     direction: Direction,
@@ -99,7 +96,6 @@ impl TrackedRotation {
     }
 }
 
-#[derive(Debug)]
 struct RotationMotion {
     reference_pattern: CircularChannelPattern,
     phase: RotationPhase,
@@ -142,7 +138,7 @@ impl RotationMotion {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 enum RotationPhase {
     Stepped {
         target_phase: f64,
@@ -189,7 +185,7 @@ impl RotationPhase {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 struct StepTransition {
     from_phase: f64,
     started_at: Instant,
@@ -213,7 +209,6 @@ impl StepTransition {
     }
 }
 
-#[derive(Debug)]
 pub struct CircularRotationTrack {
     channel: YargColorChannel,
     frame_interval: Duration,
