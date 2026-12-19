@@ -11,6 +11,8 @@ use super::rotation::{CircularRotationAnimator, RotationPass};
 use super::strobe::StrobeScheduler;
 
 pub struct EffectPipeline {
+    layout: LedLayout,
+    snapshot_pending: bool,
     beat: BeatTracker,
     base: BaseEffect,
     strobe: StrobeScheduler,
@@ -31,8 +33,15 @@ enum BaseEffect {
 }
 
 impl EffectPipeline {
-    pub fn new(flash_frames: u32, frame_interval: Duration, use_rotation_lookahead: bool) -> Self {
+    pub fn new(
+        layout: LedLayout,
+        flash_frames: u32,
+        frame_interval: Duration,
+        use_rotation_lookahead: bool,
+    ) -> Self {
         Self {
+            layout,
+            snapshot_pending: false,
             beat: BeatTracker::default(),
             base: BaseEffect::Original,
             strobe: StrobeScheduler::new(flash_frames, frame_interval),
@@ -58,10 +67,12 @@ impl EffectPipeline {
             at,
             RotationPass::Playback(self.rotation_lookahead.as_ref()),
         );
+        self.snapshot_pending = true;
     }
 
     pub fn frame_needed(&self, now: Instant) -> bool {
-        self.strobe.frame_needed(now)
+        self.snapshot_pending
+            || self.strobe.frame_needed(now)
             || self.compositor.frame_needed()
             || self.rotation.frame_needed()
             || self.base.frame_needed()
@@ -71,24 +82,18 @@ impl EffectPipeline {
         self.strobe.next_wakeup(next_send)
     }
 
-    pub fn render(
-        &mut self,
-        snapshot: &Snapshot,
-        layout: LedLayout,
-        snapshot_changed: bool,
-        now: Instant,
-    ) -> RenderedFrame {
+    pub fn render(&mut self, snapshot: &Snapshot, now: Instant) -> RenderedFrame {
         // Select the base effect source.
         let strobe_flash = self.strobe.should_flash_frame(now);
-        let base = self.base.render(snapshot, layout, now);
+        let base = self.base.render(snapshot, self.layout, now);
 
         // Render the optional rotation layer and compose it with the base source.
-        let rotation = self.rotation.render_frame(snapshot, layout, now);
+        let rotation = self.rotation.render_frame(snapshot, self.layout, now);
         let mut frame = self.compositor.compose(
             CompositionRequest {
                 base,
                 rotation,
-                snapshot_changed,
+                snapshot_pending: self.snapshot_pending,
                 strobe_flash,
             },
             now,
@@ -96,7 +101,7 @@ impl EffectPipeline {
 
         // Apply strobe last so it remains an overlay on every source type.
         if strobe_flash {
-            apply_strobe(snapshot, layout, &mut frame);
+            apply_strobe(snapshot, self.layout, &mut frame);
         }
 
         RenderedFrame {
@@ -109,6 +114,7 @@ impl EffectPipeline {
         self.strobe.on_frame_sent(strobe_flash, sent_at);
         self.rotation.on_frame_sent(sent_at);
         self.compositor.on_frame_sent(sent_at);
+        self.snapshot_pending = false;
     }
 }
 

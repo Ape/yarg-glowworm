@@ -11,14 +11,12 @@ const MIN_RECV_TIMEOUT: Duration = Duration::from_millis(1);
 const MAX_RECV_TIMEOUT: Duration = Duration::from_millis(100);
 
 pub struct BridgeEngine {
-    layout: LedLayout,
     effect_delay: Duration,
     frame_interval: Duration,
     current_snapshot: Option<Snapshot>,
     delayed_snapshots: VecDeque<TimedSnapshot>,
     snapshot_logger: SnapshotLogger,
     effects: EffectPipeline,
-    snapshot_changed: bool,
     next_send: Instant,
 }
 
@@ -27,18 +25,17 @@ impl BridgeEngine {
         let frame_interval = config.frame_interval();
 
         Self {
-            layout: LedLayout::new(config.led_count),
             effect_delay: config.effect_delay,
             frame_interval,
             current_snapshot: None,
             delayed_snapshots: VecDeque::new(),
             snapshot_logger: SnapshotLogger::default(),
             effects: EffectPipeline::new(
+                LedLayout::new(config.led_count),
                 config.strobe_frames,
                 frame_interval,
                 !config.effect_delay.is_zero(),
             ),
-            snapshot_changed: false,
             next_send: now,
         }
     }
@@ -68,7 +65,7 @@ impl BridgeEngine {
             .map(|timed| timed.received_at + self.effect_delay);
 
         let target = [
-            self.frame_needed(now).then_some(self.next_send),
+            self.effects.frame_needed(now).then_some(self.next_send),
             strobe_wakeup,
             delay_wakeup,
         ]
@@ -86,21 +83,17 @@ impl BridgeEngine {
 
     pub fn render_due(&mut self, now: Instant) -> Option<RenderedFrame> {
         let snapshot = self.current_snapshot?;
-        if !self.frame_needed(now) || now < self.next_send {
+        if !self.effects.frame_needed(now) || now < self.next_send {
             return None;
         }
 
         self.snapshot_logger.observe(&snapshot);
 
-        Some(
-            self.effects
-                .render(&snapshot, self.layout, self.snapshot_changed, now),
-        )
+        Some(self.effects.render(&snapshot, now))
     }
 
     pub fn frame_sent(&mut self, sent_at: Instant, frame: &RenderedFrame) {
         self.effects.frame_sent(frame.strobe_flash, sent_at);
-        self.snapshot_changed = false;
         self.next_send = sent_at + self.frame_interval;
     }
 
@@ -108,13 +101,8 @@ impl BridgeEngine {
         self.next_send = failed_at + self.frame_interval;
     }
 
-    fn frame_needed(&self, now: Instant) -> bool {
-        self.snapshot_changed || self.effects.frame_needed(now)
-    }
-
     fn activate(&mut self, snapshot: Snapshot, observed_at: Instant) {
         self.effects.observe_snapshot(&snapshot, observed_at);
         self.current_snapshot = Some(snapshot);
-        self.snapshot_changed = true;
     }
 }

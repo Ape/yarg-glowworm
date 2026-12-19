@@ -20,7 +20,7 @@ struct RotationHandoff {
 pub struct CompositionRequest {
     pub base: Frame,
     pub rotation: Option<RotationLayer>,
-    pub snapshot_changed: bool,
+    pub snapshot_pending: bool,
     pub strobe_flash: bool,
 }
 
@@ -40,7 +40,7 @@ impl FrameCompositor {
         let CompositionRequest {
             base,
             rotation,
-            snapshot_changed,
+            snapshot_pending,
             strobe_flash,
         } = request;
 
@@ -55,7 +55,7 @@ impl FrameCompositor {
             });
         }
 
-        if snapshot_changed && (rotation.is_none() || self.handoff.is_some()) {
+        if snapshot_pending && (rotation.is_none() || self.handoff.is_some()) {
             self.fade.set_target(&base, now);
         }
 
