@@ -116,9 +116,14 @@ impl CircularChannelPattern {
 pub struct CircularRotationAnimator {
     tracks: [CircularRotationTrack; YargColorChannel::ALL.len()],
     pending_handoff_duration: Option<Duration>,
-    direct_smooth_mode: bool,
     last_cue: Option<u8>,
     last_reliable_step_duration: Option<Duration>,
+}
+
+pub struct RotationLayer {
+    pub frame: Frame,
+    pub smooth: bool,
+    pub handoff: Option<Duration>,
 }
 
 #[derive(Clone, Copy)]
@@ -133,7 +138,6 @@ impl CircularRotationAnimator {
             tracks: YargColorChannel::ALL
                 .map(|channel| CircularRotationTrack::new(channel, frame_interval)),
             pending_handoff_duration: None,
-            direct_smooth_mode: false,
             last_cue: None,
             last_reliable_step_duration: None,
         }
@@ -153,8 +157,9 @@ impl CircularRotationAnimator {
             .last_cue
             .is_some_and(|previous_cue| previous_cue != snapshot.extras.cue);
         self.last_cue = Some(snapshot.extras.cue);
-        self.direct_smooth_mode = uses_direct_smooth_rotation(snapshot);
-        if self.direct_smooth_mode || pattern_context_changed {
+
+        let smooth_mode = uses_direct_smooth_rotation(snapshot);
+        if smooth_mode || pattern_context_changed {
             self.pending_handoff_duration = None;
         }
         let step_duration_hint = self
@@ -171,7 +176,7 @@ impl CircularRotationAnimator {
                 &CircularRotationObservation {
                     observed_at,
                     lookahead_hint,
-                    smooth_mode: self.direct_smooth_mode,
+                    smooth_mode,
                     pattern_context_changed,
                     step_duration_hint,
                 },
@@ -181,7 +186,7 @@ impl CircularRotationAnimator {
                 track.log_transition(was_active);
             }
 
-            if !self.direct_smooth_mode
+            if !smooth_mode
                 && !was_active
                 && track.is_active()
                 && let Some(step_duration) = track.step_duration()
@@ -207,20 +212,14 @@ impl CircularRotationAnimator {
         self.tracks.iter().any(CircularRotationTrack::frame_needed)
     }
 
-    pub fn take_handoff_duration(&mut self) -> Option<Duration> {
-        self.pending_handoff_duration.take()
-    }
-
-    pub const fn direct_smooth_mode(&self) -> bool {
-        self.direct_smooth_mode
-    }
-
     pub fn render_frame(
-        &self,
+        &mut self,
         snapshot: &Snapshot,
         layout: LedLayout,
         now: Instant,
-    ) -> Option<Frame> {
+    ) -> Option<RotationLayer> {
+        let handoff = self.pending_handoff_duration.take();
+
         if !self.is_active() {
             return None;
         }
@@ -235,13 +234,17 @@ impl CircularRotationAnimator {
             })
             .reduce(|sum, layer| sum.zip(&layer).map(|(sum, layer)| sum + layer).collect())?;
 
-        Some(
-            additive
-                .into_pixels()
-                .into_iter()
-                .map(tone_map_additive_rgb)
-                .collect(),
-        )
+        let frame = additive
+            .into_pixels()
+            .into_iter()
+            .map(tone_map_additive_rgb)
+            .collect();
+
+        Some(RotationLayer {
+            frame,
+            smooth: uses_direct_smooth_rotation(snapshot),
+            handoff,
+        })
     }
 
     pub fn on_frame_sent(&mut self, now: Instant) {

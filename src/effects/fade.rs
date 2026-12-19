@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::frame::Frame;
 
-use super::animation::{active_progress, smoothstep};
+use super::animation::active_progress;
 
 const FADE_OUT_DURATION: Duration = Duration::from_millis(70);
 
@@ -103,67 +103,6 @@ impl FadeTransition {
             })
             .collect()
     }
-}
-
-#[derive(Default)]
-pub struct RotationHandoffAnimator {
-    started_at: Option<Instant>,
-    duration: Duration,
-}
-
-impl RotationHandoffAnimator {
-    pub fn start(&mut self, duration: Duration, now: Instant) {
-        self.started_at = Some(now);
-        self.duration = duration;
-    }
-
-    pub fn frame_needed(&self) -> bool {
-        self.started_at.is_some()
-    }
-
-    pub fn blend_frame(&self, pulse: &Frame, mut rotation: Frame, now: Instant) -> Frame {
-        let Some(started_at) = self.started_at else {
-            return rotation;
-        };
-
-        if pulse.len() != rotation.len() {
-            return rotation;
-        }
-
-        let linear_progress = if self.duration.is_zero() {
-            1.0
-        } else {
-            now.saturating_duration_since(started_at).as_secs_f32() / self.duration.as_secs_f32()
-        }
-        .clamp(0.0, 1.0);
-        let progress = rotation_emphasis_curve(linear_progress);
-
-        for (pixel, &from) in rotation.as_mut_slice().iter_mut().zip(pulse.as_slice()) {
-            *pixel = from.blend(*pixel, progress);
-        }
-
-        rotation
-    }
-
-    pub fn on_frame_sent(&mut self, now: Instant) {
-        let Some(started_at) = self.started_at else {
-            return;
-        };
-
-        if now.saturating_duration_since(started_at) >= self.duration {
-            self.cancel();
-        }
-    }
-
-    pub fn cancel(&mut self) {
-        self.started_at = None;
-        self.duration = Duration::ZERO;
-    }
-}
-
-fn rotation_emphasis_curve(value: f32) -> f32 {
-    let eased = smoothstep(value);
-    1.0 - (1.0 - eased).powi(2)
 }
 
 fn has_fade_out(previous: &Frame, target: &Frame) -> bool {

@@ -87,7 +87,6 @@ impl EffectPipeline {
         let base = self.base.render(snapshot, layout, now);
 
         // Render the optional rotation layer and compose it with the base source.
-        let handoff_duration = self.rotation.take_handoff_duration();
         let rotation = self.rotation.render_frame(snapshot, layout, now);
         let mut frame = self.compositor.compose(
             CompositionRequest {
@@ -95,8 +94,6 @@ impl EffectPipeline {
                 rotation,
                 snapshot_changed,
                 strobe_flash,
-                direct_smooth_rotation: self.rotation.direct_smooth_mode(),
-                rotation_handoff_duration: handoff_duration,
             },
             now,
         );
