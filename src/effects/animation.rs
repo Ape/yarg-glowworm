@@ -10,6 +10,15 @@ impl RisingEdge {
     }
 }
 
+#[derive(Default)]
+pub struct OnChange<T>(Option<T>);
+
+impl<T: PartialEq> OnChange<T> {
+    pub fn observe(&mut self, value: T) -> bool {
+        self.0.replace(value) != self.0
+    }
+}
+
 pub fn active_progress(
     started_at: Option<Instant>,
     now: Instant,

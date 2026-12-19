@@ -2,16 +2,10 @@ use std::time::{Duration, Instant};
 
 use crate::stagekit::{Snapshot, StrobeMode};
 
+use super::animation::OnChange;
 use super::beat::BeatObservation;
 
 const STROBE_DUTY_DENOMINATOR: u32 = 4;
-
-#[derive(Default, Eq, PartialEq)]
-enum LoggedStrobeMode {
-    #[default]
-    Uninitialized,
-    Value(Option<StrobeMode>),
-}
 
 #[derive(Default, Eq, PartialEq)]
 enum Burst {
@@ -32,8 +26,8 @@ pub struct StrobeScheduler {
     burst: Burst,
     beat_period: Option<Duration>,
     next_flash: Option<Instant>,
-    last_logged_bpm: Option<u32>,
-    last_logged_mode: LoggedStrobeMode,
+    logged_bpm: OnChange<u32>,
+    logged_mode: OnChange<Option<StrobeMode>>,
 }
 
 impl StrobeScheduler {
@@ -152,9 +146,7 @@ impl StrobeScheduler {
     }
 
     fn log_mode(&mut self) {
-        if !log::log_enabled!(log::Level::Debug)
-            || self.last_logged_mode == LoggedStrobeMode::Value(self.mode)
-        {
+        if !self.logged_mode.observe(self.mode) {
             return;
         }
 
@@ -166,17 +158,12 @@ impl StrobeScheduler {
             ),
             None => log::debug!("strobe sync: Off"),
         }
-
-        self.last_logged_mode = LoggedStrobeMode::Value(self.mode);
     }
 
     fn log_bpm(&mut self, beat_period: Duration) {
-        if !log::log_enabled!(log::Level::Debug) {
-            return;
-        }
-
         let bpm = (60.0 / beat_period.as_secs_f64()).round() as u32;
-        if self.last_logged_bpm == Some(bpm) {
+
+        if !self.logged_bpm.observe(bpm) {
             return;
         }
 
@@ -190,8 +177,6 @@ impl StrobeScheduler {
         } else {
             log::debug!("beat sync: {bpm} BPM");
         }
-
-        self.last_logged_bpm = Some(bpm);
     }
 }
 
