@@ -13,16 +13,26 @@ enum LoggedStrobeMode {
     Value(Option<StrobeMode>),
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Burst {
+    #[default]
+    Idle,
+    Flashing {
+        sent: usize,
+        remaining: usize,
+    },
+    /// The flash is over, but the frame that clears it has not been sent yet.
+    Restoring,
+}
+
 #[derive(Debug, Default)]
 pub struct StrobeScheduler {
     flash_frames: usize,
     output_frame_interval: Duration,
-    flash_frames_sent: usize,
-    flash_frames_remaining: usize,
+    burst: Burst,
     beatline_was_active: bool,
     beat: BeatTracker,
     next_flash: Option<Instant>,
-    restore_pending: bool,
     last_logged_bpm: Option<u32>,
     last_logged_mode: LoggedStrobeMode,
 }
@@ -42,9 +52,7 @@ impl StrobeScheduler {
 
         if mode.is_none() {
             self.next_flash = None;
-            self.restore_pending = false;
-            self.flash_frames_sent = 0;
-            self.flash_frames_remaining = 0;
+            self.burst = Burst::Idle;
         }
 
         let beatline_active = snapshot.extras.beatline_active();
@@ -59,11 +67,11 @@ impl StrobeScheduler {
     }
 
     pub fn frame_needed(&self, snapshot: &Snapshot, now: Instant) -> bool {
-        self.flash_frames_remaining > 0 || self.restore_pending || self.flash_due(snapshot, now)
+        self.burst != Burst::Idle || self.flash_due(snapshot, now)
     }
 
     pub fn next_wakeup(&self, snapshot: &Snapshot, next_send: Instant) -> Option<Instant> {
-        if self.flash_frames_remaining > 0 || self.restore_pending {
+        if self.burst != Burst::Idle {
             return Some(next_send);
         }
 
@@ -77,32 +85,29 @@ impl StrobeScheduler {
     }
 
     pub fn should_flash_frame(&self, snapshot: &Snapshot, now: Instant) -> bool {
-        if self.flash_frames_remaining > 0 {
-            return self.flash_frames_sent < self.flash_frames_for_snapshot(snapshot);
+        match self.burst {
+            Burst::Idle => self.flash_due(snapshot, now),
+            Burst::Flashing { sent, .. } => sent < self.flash_frames_for_snapshot(snapshot),
+            Burst::Restoring => false,
         }
-
-        !self.restore_pending && self.flash_due(snapshot, now)
     }
 
     pub fn on_frame_sent(&mut self, snapshot: &Snapshot, flashed: bool, now: Instant) {
-        if flashed {
-            if self.flash_frames_remaining > 0 {
-                self.flash_frames_sent += 1;
-                self.flash_frames_remaining -= 1;
-            } else {
-                self.flash_frames_sent = 1;
-                self.flash_frames_remaining =
-                    self.flash_frames_for_snapshot(snapshot).saturating_sub(1);
-            }
+        if !flashed {
+            self.burst = Burst::Idle;
+            return;
+        }
 
-            if self.flash_frames_remaining == 0 {
-                self.restore_pending = true;
-                self.schedule_next_flash(snapshot, now);
-            }
+        let (sent, remaining) = match self.burst {
+            Burst::Flashing { sent, remaining } => (sent + 1, remaining - 1),
+            Burst::Idle | Burst::Restoring => (1, self.flash_frames_for_snapshot(snapshot) - 1),
+        };
+
+        if remaining > 0 {
+            self.burst = Burst::Flashing { sent, remaining };
         } else {
-            self.flash_frames_sent = 0;
-            self.flash_frames_remaining = 0;
-            self.restore_pending = false;
+            self.burst = Burst::Restoring;
+            self.schedule_next_flash(snapshot, sent, now);
         }
     }
 
@@ -116,7 +121,7 @@ impl StrobeScheduler {
         }
     }
 
-    fn schedule_next_flash(&mut self, snapshot: &Snapshot, now: Instant) {
+    fn schedule_next_flash(&mut self, snapshot: &Snapshot, flash_frames_sent: usize, now: Instant) {
         let Some(mode) = snapshot.strongest_strobe_mode() else {
             self.next_flash = None;
             return;
@@ -128,7 +133,7 @@ impl StrobeScheduler {
 
         let interval = strobe_interval(beat_period, mode);
         let mut next_flash = self.next_flash.unwrap_or(now) + interval;
-        let minimum_next_flash = self.minimum_next_flash_after_current_burst(now);
+        let minimum_next_flash = self.minimum_next_flash_after_burst(flash_frames_sent, now);
 
         while next_flash <= now || next_flash < minimum_next_flash {
             next_flash += interval;
@@ -152,9 +157,8 @@ impl StrobeScheduler {
         )
     }
 
-    fn minimum_next_flash_after_current_burst(&self, now: Instant) -> Instant {
-        let blocked_frames = self
-            .flash_frames_sent
+    fn minimum_next_flash_after_burst(&self, flash_frames_sent: usize, now: Instant) -> Instant {
+        let blocked_frames = flash_frames_sent
             .saturating_mul(STROBE_DUTY_DENOMINATOR.saturating_sub(1))
             .saturating_add(1);
         now + duration_for_frames(self.output_frame_interval, blocked_frames)
