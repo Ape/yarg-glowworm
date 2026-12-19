@@ -30,10 +30,6 @@ impl Rgb {
         self.0.red.max(self.0.green).max(self.0.blue)
     }
 
-    pub const fn into_array(self) -> [f32; 3] {
-        [self.0.red, self.0.green, self.0.blue]
-    }
-
     pub fn map(self, mut operation: impl FnMut(f32) -> f32) -> Self {
         Self::new(
             operation(self.0.red),
@@ -108,10 +104,6 @@ impl From<Srgb<f32>> for Rgb {
 pub struct LedRgb(LinSrgb<u8>);
 
 impl LedRgb {
-    pub const fn new(r: u8, g: u8, b: u8) -> Self {
-        Self(LinSrgb::new(r, g, b))
-    }
-
     pub const fn to_u24(self) -> u32 {
         ((self.0.red as u32) << 16) | ((self.0.green as u32) << 8) | self.0.blue as u32
     }

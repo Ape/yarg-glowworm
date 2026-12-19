@@ -1,12 +1,7 @@
 use crate::color::Rgb;
 use crate::frame::Frame;
 
-use super::decode::decode_snapshot;
 use super::model::{DmxRgby, LedLayout, Snapshot};
-
-pub fn dmx_to_leds(dmx: &[u8], led_count: usize) -> Vec<Rgb> {
-    render_snapshot(&decode_snapshot(dmx), LedLayout::new(led_count)).into_pixels()
-}
 
 pub fn render_snapshot(snapshot: &Snapshot, layout: LedLayout) -> Frame {
     layout
