@@ -47,6 +47,8 @@ impl GlowWormControl {
             .build()
             .context("failed to build Glow Worm HTTP client")?;
 
+        log::debug!("Glow Worm startup control enabled via http://{addr}");
+
         Ok(Self {
             state: Some(ControlState {
                 addr,

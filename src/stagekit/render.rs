@@ -23,16 +23,6 @@ pub fn apply_strobe(snapshot: &Snapshot, layout: LedLayout, frame: &mut Frame) {
     }
 }
 
-pub fn led_test_frame(led_count: usize, active_led: usize) -> Frame {
-    let mut frame = Frame::black(led_count);
-    frame.fill(active_led..active_led + 1, Rgb::WHITE);
-    frame
-}
-
-pub fn strobe_test_frame(led_count: usize, flash: bool) -> Frame {
-    Frame::solid(led_count, if flash { Rgb::WHITE } else { Rgb::BLACK })
-}
-
 pub fn render_rgb(dimmer: u8, channels: DmxRgby) -> Rgb {
     let max = f32::from(u8::MAX);
     let additive = Rgb::new(
