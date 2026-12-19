@@ -78,8 +78,12 @@ impl EffectPipeline {
             || self.base.frame_needed()
     }
 
-    pub fn next_strobe_wakeup(&self, next_send: Instant) -> Option<Instant> {
-        self.strobe.next_wakeup(next_send)
+    pub fn next_wakeup(&self, now: Instant, next_send: Instant) -> Option<Instant> {
+        if self.frame_needed(now) {
+            Some(next_send)
+        } else {
+            self.strobe.next_wakeup(next_send)
+        }
     }
 
     pub fn render(&mut self, snapshot: &Snapshot, now: Instant) -> RenderedFrame {

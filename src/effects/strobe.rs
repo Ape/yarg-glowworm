@@ -69,10 +69,6 @@ impl StrobeScheduler {
     }
 
     pub fn next_wakeup(&self, next_send: Instant) -> Option<Instant> {
-        if self.burst != Burst::Idle {
-            return Some(next_send);
-        }
-
         self.next_flash.map(|next_flash| next_flash.max(next_send))
     }
 

@@ -57,28 +57,22 @@ impl BridgeEngine {
     }
 
     pub fn receive_timeout(&self, now: Instant) -> Duration {
-        let strobe_wakeup = self.effects.next_strobe_wakeup(self.next_send);
+        let effects_wakeup = self.effects.next_wakeup(now, self.next_send);
 
         let delay_wakeup = self
             .delayed_snapshots
             .front()
             .map(|timed| timed.received_at + self.effect_delay);
 
-        let target = [
-            self.effects.frame_needed(now).then_some(self.next_send),
-            strobe_wakeup,
-            delay_wakeup,
-        ]
-        .into_iter()
-        .flatten()
-        .min();
-        let Some(target) = target else {
-            return MAX_RECV_TIMEOUT;
-        };
-
-        target
-            .saturating_duration_since(now)
-            .clamp(MIN_RECV_TIMEOUT, MAX_RECV_TIMEOUT)
+        [effects_wakeup, delay_wakeup]
+            .into_iter()
+            .flatten()
+            .min()
+            .map_or(MAX_RECV_TIMEOUT, |target| {
+                target
+                    .saturating_duration_since(now)
+                    .clamp(MIN_RECV_TIMEOUT, MAX_RECV_TIMEOUT)
+            })
     }
 
     pub fn render_due(&mut self, now: Instant) -> Option<RenderedFrame> {
