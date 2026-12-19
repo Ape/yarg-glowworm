@@ -38,6 +38,8 @@ impl FrameCompositor {
             strobe_flash,
         } = request;
 
+        self.handoff = self.handoff.filter(|handoff| !handoff.is_complete(now));
+
         if rotation.as_ref().is_none_or(|layer| layer.smooth) {
             self.handoff = None;
         }
@@ -62,10 +64,6 @@ impl FrameCompositor {
             (None, _) if strobe_flash => base,
             (None, _) => self.fade.next_frame(now).unwrap_or(base),
         }
-    }
-
-    pub fn on_frame_sent(&mut self, sent_at: Instant) {
-        self.handoff = self.handoff.filter(|handoff| !handoff.is_complete(sent_at));
     }
 }
 

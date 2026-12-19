@@ -112,8 +112,6 @@ impl EffectPipeline {
 
     pub fn frame_sent(&mut self, sent_at: Instant) {
         self.strobe.on_frame_sent(sent_at);
-        self.rotation.on_frame_sent(sent_at);
-        self.compositor.on_frame_sent(sent_at);
         self.snapshot_pending = false;
     }
 }

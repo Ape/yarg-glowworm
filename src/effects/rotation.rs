@@ -221,6 +221,10 @@ impl CircularRotationAnimator {
             return None;
         }
 
+        for track in &mut self.tracks {
+            track.clear_completed_transition(now);
+        }
+
         let additive = self
             .tracks
             .iter()
@@ -239,12 +243,6 @@ impl CircularRotationAnimator {
             smooth: uses_direct_smooth_rotation(snapshot),
             handoff,
         })
-    }
-
-    pub fn on_frame_sent(&mut self, now: Instant) {
-        for track in &mut self.tracks {
-            track.on_frame_sent(now);
-        }
     }
 }
 

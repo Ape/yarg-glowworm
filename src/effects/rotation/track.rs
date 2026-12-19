@@ -379,7 +379,7 @@ impl CircularRotationTrack {
         Some(circular_rotation_pattern_frame(pixel_count, phase, pattern))
     }
 
-    pub fn on_frame_sent(&mut self, now: Instant) {
+    pub fn clear_completed_transition(&mut self, now: Instant) {
         if let TrackState::Tracking(rotation) = &mut self.state
             && let Some(motion) = &mut rotation.motion
             && let RotationPhase::Stepped { transition, .. } = &mut motion.phase
