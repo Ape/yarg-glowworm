@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use crate::frame::Frame;
 use crate::stagekit::{LedLayout, Snapshot, apply_strobe, render_snapshot};
 
+use super::beat::{BeatObservation, BeatTracker};
 use super::compositor::{CompositionRequest, FrameCompositor};
 use super::magenta_shockwave::{MagentaShockwaveAnimator, uses_magenta_shockwave};
 use super::rainbow::{RainbowAnimator, uses_rainbow};
@@ -10,6 +11,7 @@ use super::rotation::{CircularRotationAnimator, RotationPass};
 use super::strobe::StrobeScheduler;
 
 pub struct EffectPipeline {
+    beat: BeatTracker,
     base: BaseEffect,
     strobe: StrobeScheduler,
     rotation: CircularRotationAnimator,
@@ -35,6 +37,7 @@ impl EffectPipeline {
         use_rotation_lookahead: bool,
     ) -> Self {
         Self {
+            beat: BeatTracker::default(),
             base: BaseEffect::Original,
             strobe: StrobeScheduler::new(flash_frames, frame_interval),
             rotation: CircularRotationAnimator::new(frame_interval),
@@ -51,8 +54,9 @@ impl EffectPipeline {
     }
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant) {
-        self.strobe.observe_snapshot(snapshot, at);
-        self.base.observe_snapshot(snapshot, at);
+        let beat = self.beat.observe_snapshot(snapshot, at);
+        self.strobe.observe_snapshot(snapshot, beat, at);
+        self.base.observe_snapshot(snapshot, beat, at);
         self.rotation.observe_snapshot(
             snapshot,
             at,
@@ -116,13 +120,13 @@ impl EffectPipeline {
 }
 
 impl BaseEffect {
-    fn observe_snapshot(&mut self, snapshot: &Snapshot, at: Instant) {
+    fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, at: Instant) {
         if uses_rainbow(snapshot) {
             if !matches!(self, Self::Rainbow(_)) {
                 log::debug!(
                     "rainbow: replacing solid green sections with a beat-reactive rotating rainbow and kick bloom"
                 );
-                *self = Self::Rainbow(RainbowAnimator::new(at));
+                *self = Self::Rainbow(RainbowAnimator::new(beat.period, at));
             }
         } else if uses_magenta_shockwave(snapshot) {
             if !matches!(self, Self::MagentaShockwave(_)) {
@@ -144,7 +148,7 @@ impl BaseEffect {
 
         match self {
             Self::Original => {}
-            Self::Rainbow(effect) => effect.observe_snapshot(snapshot, at),
+            Self::Rainbow(effect) => effect.observe_snapshot(snapshot, beat, at),
             Self::MagentaShockwave(effect) => effect.observe_snapshot(snapshot, at),
         }
     }

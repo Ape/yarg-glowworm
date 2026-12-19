@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::stagekit::{Snapshot, StrobeMode};
 
-use super::beat::BeatTracker;
+use super::beat::BeatObservation;
 
 const STROBE_DUTY_DENOMINATOR: usize = 4;
 
@@ -31,8 +31,7 @@ pub struct StrobeScheduler {
     output_frame_interval: Duration,
     mode: Option<StrobeMode>,
     burst: Burst,
-    beatline_was_active: bool,
-    beat: BeatTracker,
+    beat_period: Option<Duration>,
     next_flash: Option<Instant>,
     last_logged_bpm: Option<u32>,
     last_logged_mode: LoggedStrobeMode,
@@ -47,8 +46,9 @@ impl StrobeScheduler {
         }
     }
 
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, now: Instant) {
         self.mode = snapshot.strongest_strobe_mode();
+        self.beat_period = beat.period;
         self.log_mode();
 
         if self.mode.is_none() {
@@ -56,11 +56,9 @@ impl StrobeScheduler {
             self.burst = Burst::Idle;
         }
 
-        let beatline_active = snapshot.extras.beatline_active();
-        if beatline_active && !self.beatline_was_active {
+        if beat.started {
             self.observe_beat(now);
         }
-        self.beatline_was_active = beatline_active;
 
         if self.next_flash.is_none() {
             self.next_flash = self.flash_interval().map(|interval| now + interval);
@@ -111,7 +109,7 @@ impl StrobeScheduler {
     }
 
     fn observe_beat(&mut self, now: Instant) {
-        if let Some(beat_period) = self.beat.observe(now, None) {
+        if let Some(beat_period) = self.beat_period {
             self.log_bpm(beat_period);
         }
 
@@ -121,7 +119,7 @@ impl StrobeScheduler {
     }
 
     fn flash_interval(&self) -> Option<Duration> {
-        Some(strobe_interval(self.beat.period()?, self.mode?))
+        Some(strobe_interval(self.beat_period?, self.mode?))
     }
 
     fn schedule_next_flash(&mut self, flash_frames_sent: usize, now: Instant) {

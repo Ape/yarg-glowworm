@@ -7,7 +7,7 @@ use crate::frame::Frame;
 use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
 
 use super::animation::{active_progress, smoothstep, smoothstep_between};
-use super::beat::BeatTracker;
+use super::beat::BeatObservation;
 use super::smoothing::OutputSmoother;
 
 const DEFAULT_BEAT_PERIOD: Duration = Duration::from_millis(500);
@@ -21,8 +21,7 @@ const ORBIT_CYCLE_BEATS: f32 = 48.0;
 const PRISM_BAND_COUNT: usize = 4;
 
 pub struct RainbowAnimator {
-    last_beatline: u8,
-    beat: BeatTracker,
+    beat_period: Duration,
     motion_anchor_at: Instant,
     motion_anchor_beats: f32,
     beat_started_at: Option<Instant>,
@@ -33,10 +32,9 @@ pub struct RainbowAnimator {
 }
 
 impl RainbowAnimator {
-    pub fn new(now: Instant) -> Self {
+    pub fn new(beat_period: Option<Duration>, now: Instant) -> Self {
         Self {
-            last_beatline: 0,
-            beat: BeatTracker::default(),
+            beat_period: beat_period.unwrap_or(DEFAULT_BEAT_PERIOD),
             motion_anchor_at: now,
             motion_anchor_beats: 0.0,
             beat_started_at: None,
@@ -47,14 +45,17 @@ impl RainbowAnimator {
         }
     }
 
-    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
-        let beatline = snapshot.extras.beatline;
-        if beatline != 0 && beatline != self.last_beatline {
-            self.observe_beat(now);
+    pub fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, now: Instant) {
+        if beat.started {
+            self.set_beat_period(beat.period.unwrap_or(DEFAULT_BEAT_PERIOD), now);
             self.beat_started_at = Some(now);
-            self.beat_strength = if beatline == 1 { 1.0 } else { 0.72 };
+
+            self.beat_strength = if snapshot.extras.beatline == 1 {
+                1.0
+            } else {
+                0.72
+            };
         }
-        self.last_beatline = beatline;
 
         let kick_signal_active = is_kick_drum_signal(snapshot);
         if kick_signal_active && !self.kick_signal_was_active {
@@ -64,12 +65,12 @@ impl RainbowAnimator {
     }
 
     pub fn render_frame(&mut self, snapshot: &Snapshot, layout: LedLayout, now: Instant) -> Frame {
-        let beat_period = self.beat.period().unwrap_or(DEFAULT_BEAT_PERIOD);
-        let musical_beats = self.motion_beats(now, beat_period);
+        let musical_beats = self.motion_beats(now);
         let rainbow_phase = (musical_beats / RAINBOW_CYCLE_BEATS).rem_euclid(1.0);
         let orbit_phase = (musical_beats / ORBIT_CYCLE_BEATS).rem_euclid(1.0);
-        let beat_pulse = self.beat_pulse(now, beat_period);
-        let kick_duration = beat_period
+        let beat_pulse = self.beat_pulse(now);
+        let kick_duration = self
+            .beat_period
             .mul_f32(0.65)
             .clamp(MIN_KICK_IMPACT_DURATION, MAX_KICK_IMPACT_DURATION);
         let kick_progress = active_progress(self.kick_started_at, now, kick_duration);
@@ -113,23 +114,22 @@ impl RainbowAnimator {
         )
     }
 
-    fn observe_beat(&mut self, now: Instant) {
-        let current_period = self.beat.period().unwrap_or(DEFAULT_BEAT_PERIOD);
-        let current_motion_beats = self.motion_beats(now, current_period);
-
-        self.beat.observe(now, Some(DEFAULT_BEAT_PERIOD));
-
+    fn set_beat_period(&mut self, beat_period: Duration, now: Instant) {
+        self.motion_anchor_beats = self.motion_beats(now);
         self.motion_anchor_at = now;
-        self.motion_anchor_beats = current_motion_beats;
+        self.beat_period = beat_period;
     }
 
-    fn motion_beats(&self, now: Instant, beat_period: Duration) -> f32 {
+    fn motion_beats(&self, now: Instant) -> f32 {
         let elapsed = now.saturating_duration_since(self.motion_anchor_at);
-        self.motion_anchor_beats + elapsed.as_secs_f32() / beat_period.as_secs_f32()
+        self.motion_anchor_beats + elapsed.as_secs_f32() / self.beat_period.as_secs_f32()
     }
 
-    fn beat_pulse(&self, now: Instant, beat_period: Duration) -> f32 {
-        let duration = beat_period.mul_f32(0.92).max(Duration::from_millis(180));
+    fn beat_pulse(&self, now: Instant) -> f32 {
+        let duration = self
+            .beat_period
+            .mul_f32(0.92)
+            .max(Duration::from_millis(180));
         let Some(progress) = active_progress(self.beat_started_at, now, duration) else {
             return 0.0;
         };

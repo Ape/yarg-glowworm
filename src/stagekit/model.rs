@@ -60,10 +60,6 @@ impl Extras {
     pub fn cue(self) -> Option<Cue> {
         Cue::from_repr(self.cue)
     }
-
-    pub const fn beatline_active(self) -> bool {
-        self.beatline != 0
-    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
