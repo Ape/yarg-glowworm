@@ -9,7 +9,7 @@ mod stagekit;
 use anyhow::Result;
 use clap::Parser as _;
 
-use bridge::run_bridge;
+use bridge::{run_bridge, run_test};
 use config::Config;
 
 fn main() -> Result<()> {
@@ -24,5 +24,8 @@ fn main() -> Result<()> {
         .format_target(false)
         .init();
 
-    run_bridge(&config)
+    match config.test_pattern {
+        Some(pattern) => run_test(&config, pattern),
+        None => run_bridge(&config),
+    }
 }

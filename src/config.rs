@@ -3,7 +3,7 @@ use std::num::ParseIntError;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use clap::{ArgAction, Parser, builder::RangedU64ValueParser, value_parser};
+use clap::{ArgAction, Parser, ValueEnum, builder::RangedU64ValueParser, value_parser};
 use sacn::packet::{
     ACN_SDT_MULTICAST_PORT, E131_MAX_MULTICAST_UNIVERSE, E131_MIN_MULTICAST_UNIVERSE,
 };
@@ -103,20 +103,16 @@ pub struct Config {
     #[arg(long = "process-preview")]
     pub process_preview_data: bool,
 
-    /// Ignore sACN and cycle one white LED per output frame.
-    #[arg(long, conflicts_with = "test_strobe")]
-    test_leds: bool,
-
-    /// Ignore sACN and flash all LEDs using --strobe-frames.
-    #[arg(long)]
-    test_strobe: bool,
+    /// Ignore sACN and cycle one white LED per frame or flash all LEDs using --strobe-frames.
+    #[arg(long = "test", value_name = "PATTERN")]
+    pub test_pattern: Option<TestPattern>,
 
     /// Log setup details, ignored data, and logical mapping changes.
     #[arg(long)]
     pub verbose: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, ValueEnum)]
 pub enum TestPattern {
     Leds,
     Strobe,
@@ -126,16 +122,6 @@ impl Config {
     pub fn glowworm_http_addr(&self) -> SocketAddr {
         self.glowworm_http_addr
             .unwrap_or_else(|| SocketAddr::new(self.glowworm_addr.ip(), GLOWWORM_HTTP_PORT))
-    }
-
-    pub const fn test_pattern(&self) -> Option<TestPattern> {
-        if self.test_leds {
-            Some(TestPattern::Leds)
-        } else if self.test_strobe {
-            Some(TestPattern::Strobe)
-        } else {
-            None
-        }
     }
 
     pub fn frame_interval(&self) -> Duration {

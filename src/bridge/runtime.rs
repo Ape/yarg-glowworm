@@ -9,13 +9,8 @@ use crate::stagekit::log_mapping;
 use super::engine::BridgeEngine;
 use super::error_log::ErrorLog;
 use super::input::SacnInput;
-use super::test_pattern::run_test;
 
 pub fn run_bridge(config: &Config) -> Result<()> {
-    if let Some(pattern) = config.test_pattern() {
-        return run_test(config, pattern);
-    }
-
     let mut input = SacnInput::bind(config)?;
     let mut output = GlowWormOutput::bind(config)?;
 
