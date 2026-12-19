@@ -4,8 +4,6 @@ use std::net::{SocketAddr, UdpSocket};
 use crate::config::Config;
 use crate::frame::Frame;
 
-pub const GLOWWORM_MAX_LEDS: usize = u16::MAX as usize;
-
 const SIGNATURE: &[u8] = b"DPS";
 const PROTOCOL_VERSION: u8 = 1;
 const HEADER_SIZE: usize = 10;
