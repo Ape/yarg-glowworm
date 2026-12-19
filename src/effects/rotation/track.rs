@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::frame::Frame;
 
+use super::super::animation::Transition;
 use super::super::smoothing::smooth_duration;
 use super::render::circular_rotation_pattern_frame;
 use super::{CircularChannelPattern, Direction, YargColorChannel};
@@ -125,8 +126,7 @@ impl RotationMotion {
                 target_phase: previous_target.unwrap_or(0.0) + direction.phase_step(),
                 transition: Some(StepTransition {
                     from_phase: current_phase.unwrap_or(0.0),
-                    started_at: current.observed_at,
-                    duration: step_duration,
+                    timing: Transition::new(current.observed_at, step_duration),
                 }),
             }
         };
@@ -187,24 +187,14 @@ impl RotationPhase {
 #[derive(Clone, Copy)]
 struct StepTransition {
     from_phase: f64,
-    started_at: Instant,
-    duration: Duration,
+    timing: Transition,
 }
 
 impl StepTransition {
     fn phase_at(self, now: Instant, target_phase: f64) -> f64 {
-        let progress = if self.duration.is_zero() {
-            1.0
-        } else {
-            now.saturating_duration_since(self.started_at)
-                .div_duration_f64(self.duration)
-        };
-
-        self.from_phase + (target_phase - self.from_phase) * progress.clamp(0.0, 1.0)
-    }
-
-    fn is_complete(self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started_at) >= self.duration
+        self.timing.progress(now).map_or(target_phase, |progress| {
+            self.from_phase + (target_phase - self.from_phase) * f64::from(progress)
+        })
     }
 }
 
@@ -394,7 +384,7 @@ impl CircularRotationTrack {
             && let Some(motion) = &mut rotation.motion
             && let RotationPhase::Stepped { transition, .. } = &mut motion.phase
         {
-            *transition = transition.filter(|transition| !transition.is_complete(now));
+            *transition = transition.filter(|transition| !transition.timing.is_complete(now));
         }
     }
 

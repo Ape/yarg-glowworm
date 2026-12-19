@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::frame::Frame;
 
-use super::animation::active_progress;
+use super::animation::Transition;
 
 const FADE_OUT_DURATION: Duration = Duration::from_millis(70);
 
@@ -15,7 +15,7 @@ pub struct FadeOutAnimator {
 struct FadeTransition {
     previous: Frame,
     target: Frame,
-    fade_started_at: Option<Instant>,
+    fade_out: Option<Transition>,
 }
 
 impl FadeOutAnimator {
@@ -43,12 +43,13 @@ impl FadeOutAnimator {
             .clone()
             .unwrap_or_else(|| target.clone());
 
-        let fade_started_at = has_fade_out(&previous, target).then(|| now - self.frame_interval);
+        let fade_out = has_fade_out(&previous, target)
+            .then(|| Transition::new(now - self.frame_interval, FADE_OUT_DURATION));
 
         self.transition = Some(FadeTransition {
             previous,
             target: target.clone(),
-            fade_started_at,
+            fade_out,
         });
     }
 
@@ -77,7 +78,7 @@ impl FadeOutAnimator {
 
 impl FadeTransition {
     fn progress(&self, now: Instant) -> Option<f32> {
-        active_progress(self.fade_started_at, now, FADE_OUT_DURATION)
+        self.fade_out?.progress(now)
     }
 
     fn render(&self, progress: f32) -> Frame {

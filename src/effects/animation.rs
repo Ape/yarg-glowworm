@@ -19,16 +19,31 @@ impl<T: PartialEq> OnChange<T> {
     }
 }
 
-pub fn active_progress(
-    started_at: Option<Instant>,
-    now: Instant,
+#[derive(Clone, Copy)]
+pub struct Transition {
+    started_at: Instant,
     duration: Duration,
-) -> Option<f32> {
-    let progress = now
-        .saturating_duration_since(started_at?)
-        .div_duration_f32(duration);
+}
 
-    (progress < 1.0).then_some(progress)
+impl Transition {
+    pub const fn new(started_at: Instant, duration: Duration) -> Self {
+        Self {
+            started_at,
+            duration,
+        }
+    }
+
+    pub fn progress(self, now: Instant) -> Option<f32> {
+        (!self.is_complete(now)).then(|| self.elapsed(now).div_duration_f32(self.duration))
+    }
+
+    pub fn is_complete(self, now: Instant) -> bool {
+        self.elapsed(now) >= self.duration
+    }
+
+    fn elapsed(self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.started_at)
+    }
 }
 
 pub fn mix(from: f32, to: f32, progress: f32) -> f32 {

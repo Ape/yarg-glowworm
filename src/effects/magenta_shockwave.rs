@@ -5,7 +5,7 @@ use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{Cue, DmxRgby, LedLayout, Snapshot, render_rgb, render_snapshot};
 
-use super::animation::{RisingEdge, active_progress, mix, smoothstep_between};
+use super::animation::{RisingEdge, Transition, mix, smoothstep_between};
 use super::smoothing::OutputSmoother;
 
 const AMBIENT_CYCLE: Duration = Duration::from_secs(9);
@@ -29,7 +29,7 @@ const RECOVERY_START: f32 = 0.74;
 pub struct MagentaShockwaveAnimator {
     active_since: Instant,
     impact_signal: RisingEdge,
-    impact_started_at: Option<Instant>,
+    impact: Option<Transition>,
     smoother: OutputSmoother,
 }
 
@@ -38,14 +38,14 @@ impl MagentaShockwaveAnimator {
         Self {
             active_since: now,
             impact_signal: RisingEdge::default(),
-            impact_started_at: None,
+            impact: None,
             smoother: OutputSmoother::new(OUTPUT_RISE_SMOOTHING, OUTPUT_FALL_SMOOTHING),
         }
     }
 
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, now: Instant) {
         if self.impact_signal.observe(is_impact_signal(snapshot)) {
-            self.impact_started_at = Some(now);
+            self.impact = Some(Transition::new(now, IMPACT_DURATION));
         }
     }
 
@@ -55,7 +55,7 @@ impl MagentaShockwaveAnimator {
             .div_duration_f32(AMBIENT_CYCLE)
             .rem_euclid(1.0);
 
-        let impact_progress = active_progress(self.impact_started_at, now, IMPACT_DURATION);
+        let impact_progress = self.impact.and_then(|impact| impact.progress(now));
         let impact_signal_active = is_impact_signal(snapshot);
         let warm_base = render_rgb(u8::MAX, BASE_CHANNELS);
         let magenta = render_rgb(u8::MAX, IMPACT_CHANNELS);

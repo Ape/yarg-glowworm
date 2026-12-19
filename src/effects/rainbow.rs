@@ -6,7 +6,7 @@ use crate::color::Rgb;
 use crate::frame::Frame;
 use crate::stagekit::{Beatline, Cue, DmxRgby, LedLayout, Snapshot, render_snapshot};
 
-use super::animation::{RisingEdge, active_progress, smoothstep, smoothstep_between};
+use super::animation::{RisingEdge, Transition, smoothstep, smoothstep_between};
 use super::beat::BeatObservation;
 use super::smoothing::OutputSmoother;
 
@@ -24,10 +24,10 @@ pub struct RainbowAnimator {
     beat_period: Duration,
     motion_anchor_at: Instant,
     motion_anchor_beats: f32,
-    beat_started_at: Option<Instant>,
+    beat: Option<Transition>,
     beat_strength: f32,
     kick_signal: RisingEdge,
-    kick_started_at: Option<Instant>,
+    kick: Option<Transition>,
     smoother: OutputSmoother,
 }
 
@@ -37,10 +37,10 @@ impl RainbowAnimator {
             beat_period: beat_period.unwrap_or(DEFAULT_BEAT_PERIOD),
             motion_anchor_at: now,
             motion_anchor_beats: 0.0,
-            beat_started_at: None,
+            beat: None,
             beat_strength: 0.0,
             kick_signal: RisingEdge::default(),
-            kick_started_at: None,
+            kick: None,
             smoother: OutputSmoother::new(OUTPUT_RISE_SMOOTHING, OUTPUT_FALL_SMOOTHING),
         }
     }
@@ -48,7 +48,7 @@ impl RainbowAnimator {
     pub fn observe_snapshot(&mut self, snapshot: &Snapshot, beat: BeatObservation, now: Instant) {
         if beat.started {
             self.set_beat_period(beat.period.unwrap_or(DEFAULT_BEAT_PERIOD), now);
-            self.beat_started_at = Some(now);
+            self.beat = Some(Transition::new(now, self.beat_pulse_duration()));
 
             self.beat_strength = if snapshot.extras.beatline() == Some(Beatline::Measure) {
                 1.0
@@ -58,7 +58,7 @@ impl RainbowAnimator {
         }
 
         if self.kick_signal.observe(is_kick_drum_signal(snapshot)) {
-            self.kick_started_at = Some(now);
+            self.kick = Some(Transition::new(now, self.kick_duration()));
         }
     }
 
@@ -67,11 +67,7 @@ impl RainbowAnimator {
         let rainbow_phase = (musical_beats / RAINBOW_CYCLE_BEATS).rem_euclid(1.0);
         let orbit_phase = (musical_beats / ORBIT_CYCLE_BEATS).rem_euclid(1.0);
         let beat_pulse = self.beat_pulse(now);
-        let kick_duration = self
-            .beat_period
-            .mul_f32(0.65)
-            .clamp(MIN_KICK_IMPACT_DURATION, MAX_KICK_IMPACT_DURATION);
-        let kick_progress = active_progress(self.kick_started_at, now, kick_duration);
+        let kick_progress = self.kick.and_then(|kick| kick.progress(now));
 
         let target = layout
             .zone_pixels(&snapshot.zones, |zone| zone.color().max_channel())
@@ -118,12 +114,20 @@ impl RainbowAnimator {
         self.motion_anchor_beats + elapsed.div_duration_f32(self.beat_period)
     }
 
-    fn beat_pulse(&self, now: Instant) -> f32 {
-        let duration = self
-            .beat_period
+    fn beat_pulse_duration(&self) -> Duration {
+        self.beat_period
             .mul_f32(0.92)
-            .max(Duration::from_millis(180));
-        let Some(progress) = active_progress(self.beat_started_at, now, duration) else {
+            .max(Duration::from_millis(180))
+    }
+
+    fn kick_duration(&self) -> Duration {
+        self.beat_period
+            .mul_f32(0.65)
+            .clamp(MIN_KICK_IMPACT_DURATION, MAX_KICK_IMPACT_DURATION)
+    }
+
+    fn beat_pulse(&self, now: Instant) -> f32 {
+        let Some(progress) = self.beat.and_then(|beat| beat.progress(now)) else {
             return 0.0;
         };
 

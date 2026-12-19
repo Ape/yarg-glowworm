@@ -2,19 +2,13 @@ use std::time::{Duration, Instant};
 
 use crate::frame::Frame;
 
-use super::animation::{active_progress, smoothstep};
+use super::animation::{Transition, smoothstep};
 use super::fade::FadeOutAnimator;
 use super::rotation::RotationLayer;
 
 pub struct FrameCompositor {
     fade: FadeOutAnimator,
-    handoff: Option<RotationHandoff>,
-}
-
-#[derive(Clone, Copy)]
-struct RotationHandoff {
-    started_at: Instant,
-    duration: Duration,
+    handoff: Option<Transition>,
 }
 
 pub struct CompositionRequest {
@@ -49,10 +43,7 @@ impl FrameCompositor {
         }
 
         if let Some(duration) = rotation.as_ref().and_then(|layer| layer.handoff) {
-            self.handoff = Some(RotationHandoff {
-                started_at: now,
-                duration,
-            });
+            self.handoff = Some(Transition::new(now, duration));
         }
 
         if snapshot_pending && (rotation.is_none() || self.handoff.is_some()) {
@@ -62,7 +53,7 @@ impl FrameCompositor {
         match (rotation, self.handoff) {
             (Some(layer), Some(handoff)) => {
                 let pulse = self.fade.next_frame(now).unwrap_or(base);
-                handoff.blend_frame(&pulse, layer.frame, now)
+                blend_handoff(handoff, &pulse, layer.frame, now)
             }
             (Some(layer), None) => {
                 self.fade.set_current(layer.frame.clone());
@@ -78,22 +69,13 @@ impl FrameCompositor {
     }
 }
 
-impl RotationHandoff {
-    fn blend_frame(self, pulse: &Frame, mut rotation: Frame, now: Instant) -> Frame {
-        let Some(progress) = active_progress(Some(self.started_at), now, self.duration) else {
-            return rotation;
-        };
-
+fn blend_handoff(handoff: Transition, pulse: &Frame, mut rotation: Frame, now: Instant) -> Frame {
+    if let Some(progress) = handoff.progress(now) {
         let emphasis = rotation_emphasis_curve(progress);
-
         rotation.zip_apply(pulse, |rotation, pulse| pulse.blend(rotation, emphasis));
-
-        rotation
     }
 
-    fn is_complete(self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started_at) >= self.duration
-    }
+    rotation
 }
 
 fn rotation_emphasis_curve(value: f32) -> f32 {
