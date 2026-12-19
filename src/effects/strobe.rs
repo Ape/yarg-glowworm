@@ -19,7 +19,6 @@ enum Burst {
     Idle,
     Flashing {
         sent: usize,
-        remaining: usize,
     },
     /// The flash is over, but the frame that clears it has not been sent yet.
     Restoring,
@@ -84,26 +83,31 @@ impl StrobeScheduler {
     pub fn should_flash_frame(&self, now: Instant) -> bool {
         match self.burst {
             Burst::Idle => self.flash_due(now),
-            Burst::Flashing { sent, .. } => sent < self.burst_frames(),
+            Burst::Flashing { sent } => sent < self.burst_frames(),
             Burst::Restoring => false,
         }
     }
 
     pub fn on_frame_sent(&mut self, flashed: bool, now: Instant) {
-        if !flashed {
-            self.burst = Burst::Idle;
+        let previously_sent = match self.burst {
+            Burst::Flashing { sent } => sent,
+            Burst::Idle | Burst::Restoring => 0,
+        };
+
+        let sent = previously_sent + usize::from(flashed);
+
+        if flashed && sent < self.burst_frames() {
+            self.burst = Burst::Flashing { sent };
             return;
         }
 
-        let (sent, remaining) = match self.burst {
-            Burst::Flashing { sent, remaining } => (sent + 1, remaining - 1),
-            Burst::Idle | Burst::Restoring => (1, self.burst_frames() - 1),
+        self.burst = if flashed {
+            Burst::Restoring
+        } else {
+            Burst::Idle
         };
 
-        if remaining > 0 {
-            self.burst = Burst::Flashing { sent, remaining };
-        } else {
-            self.burst = Burst::Restoring;
+        if sent > 0 {
             self.schedule_next_flash(sent, now);
         }
     }
