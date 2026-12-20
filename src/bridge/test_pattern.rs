@@ -12,6 +12,7 @@ use super::error_log::ErrorLog;
 
 pub fn run_test(config: &Config, pattern: TestPattern) -> Result<()> {
     let mut output = GlowWormOutput::bind(config)?;
+    let led_count = usize::from(config.led_count);
     let frame_interval = config.frame_interval();
     let mut frame_in_period = 0_usize;
     let mut next_frame = Instant::now();
@@ -26,7 +27,7 @@ pub fn run_test(config: &Config, pattern: TestPattern) -> Result<()> {
                 config.fps
             );
 
-            config.led_count
+            led_count
         }
         TestPattern::Strobe => {
             log::info!(
@@ -49,11 +50,10 @@ pub fn run_test(config: &Config, pattern: TestPattern) -> Result<()> {
 
         let frame_started = Instant::now();
         let frame = match pattern {
-            TestPattern::Leds => led_frame(config.led_count, frame_in_period),
-            TestPattern::Strobe => strobe_frame(
-                config.led_count,
-                frame_in_period < config.strobe_frames as usize,
-            ),
+            TestPattern::Leds => led_frame(led_count, frame_in_period),
+            TestPattern::Strobe => {
+                strobe_frame(led_count, frame_in_period < config.strobe_frames as usize)
+            }
         };
 
         if let Err(error) = output.send_frame(&frame) {

@@ -3,12 +3,10 @@ use std::num::ParseIntError;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use clap::{ArgAction, Parser, ValueEnum, builder::RangedU64ValueParser, value_parser};
+use clap::{ArgAction, Parser, ValueEnum, value_parser};
 use sacn::packet::{
     ACN_SDT_MULTICAST_PORT, E131_MAX_MULTICAST_UNIVERSE, E131_MIN_MULTICAST_UNIVERSE,
 };
-
-use crate::glowworm::GLOWWORM_MAX_LEDS;
 
 const GLOWWORM_HTTP_PORT: u16 = 80;
 const MAX_FPS: u32 = 240;
@@ -36,9 +34,9 @@ pub struct Config {
     #[arg(
         long = "leds",
         value_name = "COUNT",
-        value_parser = RangedU64ValueParser::<usize>::new().range(1..=GLOWWORM_MAX_LEDS as u64)
+        value_parser = value_parser!(u16).range(1..)
     )]
-    pub led_count: usize,
+    pub led_count: u16,
 
     /// sACN universe to map from.
     #[arg(

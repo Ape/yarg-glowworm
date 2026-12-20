@@ -34,7 +34,7 @@ impl BridgeEngine {
             delayed_snapshots: VecDeque::new(),
             snapshot_logger: SnapshotLogger::default(),
             effects: EffectPipeline::new(
-                LedLayout::new(config.led_count),
+                LedLayout::new(config.led_count.into()),
                 config.strobe_frames,
                 frame_interval,
                 !config.effect_delay.is_zero(),

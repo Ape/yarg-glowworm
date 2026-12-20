@@ -4,7 +4,7 @@ use strum::{FromRepr, IntoEnumIterator as _, IntoStaticStr};
 use super::decode::{ExtraChannel, ZoneChannel};
 use super::model::{Beatline, Cue, Extras, SEGMENT_COUNT, Snapshot, StrobeMode, Zone};
 
-pub fn log_mapping(universe: u16, led_count: usize) {
+pub fn log_mapping(universe: u16, led_count: u16) {
     log::debug!("mapping: universe {universe}, {SEGMENT_COUNT} zones across {led_count} LEDs");
 
     for segment in 0..SEGMENT_COUNT {
